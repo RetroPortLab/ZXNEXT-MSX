@@ -11,6 +11,7 @@
 #include "input.h"
 #include "msxkeys.h"
 #include "fatfs/ff.h"
+int rtc_send(void);      // rtc.c
 #include "version.h"     // CORE_VERSION, made from ../VERSION by the Makefile or tools/build_fw.ps1
 
 #define VERSION "NEXTMSX " CORE_VERSION
@@ -28,6 +29,8 @@ static int home_card;            // the card with /msx: the default drive
 // ------------------------------------------------------------ settings
 static char cart[2][PATH_LEN];   // the cartridges in slots 1 and 2 (paths; empty: none)
 static char disk[2][PATH_LEN];   // the disks in drives A and B
+static char hdd[PATH_LEN];       // the hard disk image (with it, slot 2 is the IDE interface)
+static char tape[PATH_LEN];      // the cassette
 static char sysname[40];         // the system ROMs: a folder in /msx/system
 static uint8_t map_sel[2];       // each slot's mapper: 0 found from the ROM, else msx_cart.sv's kind
 static uint8_t slot2_extra;      // slot 2 while it is empty: 0 nothing, 1 an SCC, 2 an SCC+
@@ -88,7 +91,7 @@ static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
 #define CFG_NUMS (sizeof(cfg_num) / sizeof(cfg_num[0]))
 static const struct { const char *key; char *v; uint16_t len; } cfg_str[] = {
 	{ "system", sysname, sizeof(sysname) }, { "cartridge1", cart[0], PATH_LEN }, { "cartridge2", cart[1], PATH_LEN },
-	{ "disk_a", disk[0], PATH_LEN }, { "disk_b", disk[1], PATH_LEN },
+	{ "disk_a", disk[0], PATH_LEN }, { "disk_b", disk[1], PATH_LEN }, { "hard_disk", hdd, PATH_LEN }, { "tape", tape, PATH_LEN },
 };
 #define CFG_STRS (sizeof(cfg_str) / sizeof(cfg_str[0]))
 
@@ -467,12 +470,40 @@ static void save_flush(void)
 	}
 }
 
+// Nextor's kernel ROM for the Sunrise IDE interface: a .rom in /msx/system
+// (not in a machine's folder) with nextor or sunrise in its name
+static const char *ide_rom(void)
+{
+	static char path[160];
+	DIR d; FILINFO fi;
+	path[0] = 0;
+	if (f_opendir(&d, SYS_DIR) != FR_OK) return 0;
+	while (f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
+		if ((fi.fattrib & (AM_DIR | AM_HID | AM_SYS)) || !ext_is(fi.fname, ".rom") || strlen(fi.fname) > 120) continue;
+		if (has(fi.fname, "nextor") || has(fi.fname, "sunrise")) { snprintf_(path, sizeof(path), SYS_DIR "/%s", fi.fname); break; }
+	}
+	f_closedir(&d);
+	return path[0] ? path : 0;
+}
+
 // Slot s's cartridge into the SRAM, and its mapper found.  0: it could not
 // be loaded (status_msg says why), and the slot is left empty.
 static int cart_load(int s)
 {
 	uint32_t at = s ? SRAM_CART2 : SRAM_CART1, max = s ? 0x80000 : 0x200000;
 	c_kind[s] = 0; c_mask[s] = 0; c_base[s] = 0; cart_info[s][0] = 0;
+	if (s && hdd[0]) {
+		// the hard disk's interface has slot 2: Nextor's kernel ROM in the cartridge's place
+		const char *rom = ide_rom();
+		uint32_t n = rom ? rom_to_sram(rom, at, 0x80000, 0) : 0;
+		if (!n) { strlcpy_(status_msg, "No Nextor ROM in /msx/system", sizeof(status_msg)); return 1; }
+		uint32_t p = 0x4000;
+		while (p < n) p <<= 1;
+		if (p > n) fill_sram(at + (n + 1) / 2, (p - n) / 2, 0xFFFF);
+		c_kind[s] = 10; c_mask[s] = p / 0x2000 - 1;
+		strlcpy_(cart_info[s], "hard disk interface", sizeof(cart_info[s]));
+		return 1;
+	}
 	if (!cart[s][0]) {
 		if (s && slot2_extra) {
 			// no ROM: FF in its first 8 KB (an SCC), or 128 KB of RAM (an SCC+)
@@ -500,6 +531,11 @@ static int cart_load(int s)
 			uint32_t best = 0;
 			static const uint8_t kn[4] = { 5, 4, 2, 3 };
 			for (int i = 0; i < 4; i++) if (scan_n[i] > best) { best = scan_n[i]; k = kn[i]; }
+			// an ASCII mapper's battery RAM is always there (a game without
+			// one never asks for it); the 16K one's is at bank 16, so only
+			// with ROMs that have no bank 16
+			if (k == 2) k = 6;
+			if (k == 3 && size <= 0x40000) k = 7;
 		}
 	}
 	if (k == 1) {
@@ -550,9 +586,170 @@ static int disk_in(int d)
 	IMG_SIZE = dsize[d]; IMG_MOUNT = d | (dro[d] ? 0x100u : 0);
 	return 1;
 }
+
+// a new blank 720 KB disk, /msx/blankNNN.dsk, put in drive d
+static int blank_disk(int d)
+{
+	static char path[24];
+	FIL f; FILINFO fi; UINT n;
+	int i;
+	for (i = 1; i < 1000; i++) {
+		snprintf_(path, sizeof(path), "/msx/blank%03u.dsk", (unsigned)i);
+		if (f_stat(path, &fi) != FR_OK) break;
+	}
+	if (i == 1000 || f_open(&f, path, FA_WRITE | FA_CREATE_NEW) != FR_OK) { strlcpy_(status_msg, "Can't make the file", sizeof(status_msg)); return 0; }
+	int ok = 1;
+	for (int s = 0; s < 1440 && ok; s++) {
+		memset(dbuf, 0, 512);
+		if (!s) {
+			// the boot sector: 512-byte sectors, 2 a cluster, 1 reserved, 2 FATs of 3, 112 names, 1440 sectors, 9 a track, 2 sides
+			static const uint8_t bpb[30] = { 0xEB, 0xFE, 0x90, 'N','E','X','T','M','S','X',' ', 0x00, 0x02, 0x02, 0x01, 0x00,
+				0x02, 0x70, 0x00, 0xA0, 0x05, 0xF9, 0x03, 0x00, 0x09, 0x00, 0x02, 0x00, 0x00, 0x00 };
+			memcpy(dbuf, bpb, 30);
+			dbuf[0x1E] = 0xC9;             // (nothing to start: RET)
+		}
+		if (s == 1 || s == 4) { dbuf[0] = 0xF9; dbuf[1] = 0xFF; dbuf[2] = 0xFF; }
+		ok = f_write(&f, dbuf, 512, &n) == FR_OK && n == 512;
+	}
+	f_close(&f);
+	if (!ok) { f_unlink(path); strlcpy_(status_msg, "The SD card is full", sizeof(status_msg)); return 0; }
+	strlcpy_(disk[d], path, PATH_LEN);
+	return disk_in(d);
+}
+
+// ---- the hard disk: a .vhd (or any raw image), its sectors for rtl/msx_ide.sv
+static FIL hfile;
+static uint8_t hopen, hro;
+static uint32_t hsecs;
+static DWORD hclt[40];           // where the file's pieces are (up to 19), so a seek is quick
+
+static void hdd_out(void)
+{
+	if (hopen) f_close(&hfile);
+	hopen = 0;
+	IMG_SIZE = 0; IMG_MOUNT = 2;
+}
+static int hdd_in(void)
+{
+	hdd_out();
+	if (!hdd[0]) return 1;
+	hro = 0;
+	if (f_open(&hfile, hdd, FA_READ | FA_WRITE) != FR_OK) {
+		hro = 1;
+		if (f_open(&hfile, hdd, FA_READ) != FR_OK) { strlcpy_(status_msg, "Can't open the hard disk", sizeof(status_msg)); return 0; }
+	}
+	FSIZE_t sz = f_size(&hfile);
+	hsecs = sz >= ((FSIZE_t)0x0FFFFFFF << 9) ? 0x0FFFFFFF : (uint32_t)(sz >> 9);
+	if (hsecs < 64) { f_close(&hfile); strlcpy_(status_msg, "Not a hard disk image", sizeof(status_msg)); return 0; }
+	hfile.cltbl = hclt; hclt[0] = sizeof(hclt) / sizeof(hclt[0]);
+	if (f_lseek(&hfile, CREATE_LINKMAP) != FR_OK) hfile.cltbl = 0;   // (in too many pieces: seeks the slow way)
+	hopen = 1;
+	IMG_SIZE = hsecs; IMG_MOUNT = 2 | (hro ? 0x100u : 0);
+	return 1;
+}
+static void put16(int w, uint32_t v) { dbuf[w * 2] = (uint8_t)v; dbuf[w * 2 + 1] = (uint8_t)(v >> 8); }
+static void put_str(int w, int words, const char *s)   // (ATA's strings: the first character in a word's high byte)
+{
+	for (int i = 0; i < words * 2; i++) { char c = *s ? *s++ : ' '; dbuf[w * 2 + (i ^ 1)] = (uint8_t)c; }
+}
+static void ide_poll(uint32_t req)
+{
+	UINT n;
+	if (req & 0x008) {               // IDENTIFY's block
+		uint32_t cyl = hsecs / (16 * 63);
+		memset(dbuf, 0, 512);
+		put16(0, 0x0040); put16(1, cyl > 16383 ? 16383 : cyl); put16(3, 16); put16(6, 63);
+		put_str(10, 10, "NEXTMSX"); put_str(23, 4, CORE_VERSION); put_str(27, 20, "NEXTMSX hard disk");
+		put16(49, 0x0200);           // LBA
+		put16(60, hsecs); put16(61, hsecs >> 16);
+		BLK_SEL = 3; BLK_RES = 0x80000000u; BLK_SEL = 3 | 0x100;
+		for (int i = 0; i < 512; i++) BLK_DATA = dbuf[i];
+		for (volatile int w = 0; w < 40; w++) ;
+		BLK_SEL = 3;
+	}
+	if (req & 0x404) {
+		int wr = (req & 0x400) != 0;
+		BLK_SEL = 3;
+		uint32_t idx = BLK_LBA & 0xFF;
+		BLK_SEL = 2;
+		uint32_t r = BLK_LBA, lba = r & 0x0FFFFFFF;
+		if (!(r & 0x10000000)) {     // cylinder, head, sector: 16 heads, 63 sectors
+			uint32_t sec = r & 0xFF, c = (r >> 8) & 0xFFFF, h = (r >> 24) & 15;
+			lba = sec ? (c * 16 + h) * 63 + sec - 1 : 0x0FFFFFFF;
+		}
+		lba += idx;
+		int ok = hopen && lba < hsecs && !(wr && hro) && f_lseek(&hfile, (FSIZE_t)lba << 9) == FR_OK;
+		if (ok && !wr) ok = f_read(&hfile, dbuf, 512, &n) == FR_OK && n == 512;
+		BLK_RES = ok ? 0x80000000u : 0;
+		BLK_SEL = 2 | 0x100;
+		if (ok && !wr) for (int i = 0; i < 512; i++) BLK_DATA = dbuf[i];
+		if (ok && wr) {
+			for (int i = 0; i < 512; i++) dbuf[i] = (uint8_t)BLK_DATA;
+			ok = f_write(&hfile, dbuf, 512, &n) == FR_OK && n == 512 && f_sync(&hfile) == FR_OK;
+			BLK_RES = ok ? 0x80000000u : 0;
+		}
+		for (volatile int w = 0; w < 40; w++) ;
+		BLK_SEL = 2;
+	}
+}
+
+// ---- the tape: a .cas file, sent to rtl/msx_tape.sv an item at a time.  A
+// .cas is the bytes of each block, with 1F A6 DE BA CC 13 7D 74 where a
+// block starts (at a multiple of 8): there the tape has its pilot tone, the
+// long one before a file's first block (the one that names it: ten bytes of
+// D0, D3 or EA, then the name).
+static FIL tfile;
+static uint8_t topen, tend, ttype, tbuf[536];
+static uint16_t tn, tp;
+static uint32_t tpos;            // the file's offset of tbuf[0]
+
+static void tape_out(void)
+{
+	if (topen) f_close(&tfile);
+	topen = 0;
+	ITEM = 0x301; ITEM = 0x302;      // forget what is queued; no more to come
+}
+static int tape_in(void)             // (also: rewind)
+{
+	tape_out();
+	if (!tape[0]) return 1;
+	if (f_open(&tfile, tape, FA_READ) != FR_OK) { strlcpy_(status_msg, "Can't open the tape", sizeof(status_msg)); return 0; }
+	topen = 1; tend = 0; ttype = 0; tn = tp = 0; tpos = 0;
+	ITEM = 0x306;                    // more to come
+	return 1;
+}
+static void tape_poll(void)
+{
+	static const uint8_t mark[8] = { 0x1F, 0xA6, 0xDE, 0xBA, 0xCC, 0x13, 0x7D, 0x74 };
+	if (!topen || tend) return;
+	for (uint32_t room = CORE_STAT3 & 63; room; room--) {
+		if (tn - tp < 24 && !f_eof(&tfile)) {
+			UINT n;
+			tn -= tp; tpos += tp;
+			memmove(tbuf, tbuf + tp, tn);
+			tp = 0;
+			if (f_read(&tfile, tbuf + tn, 512, &n) != FR_OK) n = 0;
+			tn += n;
+		}
+		if (tp >= tn) { tend = 1; ITEM = 0x302; return; }
+		if (!((tpos + tp) & 7) && tn - tp >= 8 && !memcmp(tbuf + tp, mark, 8)) {
+			const uint8_t *b = tbuf + tp + 8;
+			int typed = tn - tp >= 18 && (b[0] == 0xD0 || b[0] == 0xD3 || b[0] == 0xEA);
+			for (int i = 1; typed && i < 10; i++) if (b[i] != b[0]) typed = 0;
+			int lng = typed || !ttype;
+			if (typed) ttype = b[0];
+			else if (ttype != 0xEA) ttype = 0;   // (a text file's blocks all have the short one)
+			ITEM = 0x100 | lng;
+			tp += 8;
+		}
+		else ITEM = tbuf[tp++];
+	}
+}
+
 static void disk_poll(void)
 {
 	uint32_t req = BLK_REQ;
+	if (req & 0x40C) ide_poll(req);
 	if (!(req & 0x303)) return;
 	for (int d = 0; d < 2; d++) {
 		int rd = (req >> d) & 1, wr = (req >> (8 + d)) & 1;
@@ -599,6 +796,9 @@ static int msx_start(void)
 	for (int s = 0; s < 2; s++) if (!cart_load(s)) { cart[s][0] = 0; cart_load(s); }
 	fill_sram(SRAM_RAM, 0x40000, 0);
 	for (int d = 0; d < 2; d++) if (!disk_in(d)) disk[d][0] = 0;
+	if (!hdd_in()) hdd[0] = 0;
+	if (!tape_in()) tape[0] = 0;
+	rtc_send();
 	cfg_shadow |= CC_COLD; core_write();
 	delay_ms(5);
 	cfg_shadow = (cfg_shadow & ~CC_COLD) | CC_RUN; core_write();
@@ -671,9 +871,11 @@ static const char *drive_name(const char *n)
 	return b;
 }
 
-static uint8_t pick;             // what the file list is choosing: 0 cartridge 1, 1 cartridge 2, 2 disk A, 3 disk B
+static uint8_t pick;             // what the file list is choosing: 0 cartridge 1, 1 cartridge 2, 2 disk A, 3 disk B, 4 the hard disk, 5 the tape
 static int ext_ok(const char *name)
 {
+	if (pick == 5) return ext_is(name, ".cas");
+	if (pick == 4) return ext_is(name, ".vhd") || ext_is(name, ".img") || ext_is(name, ".hdf");
 	if (pick >= 2) return ext_is(name, ".dsk");
 	return ext_is(name, ".rom") || ext_is(name, ".mx1") || ext_is(name, ".mx2");
 }
@@ -713,6 +915,8 @@ static void win_start(const char *name)
 
 
 // ------------------------------------------------------------ menu
+// the main menu's first six lines: cartridges 1 and 2, disks A and B, the hard disk, the tape
+static char *path_of(int i) { i &= 7; return i < 2 ? cart[i] : i < 4 ? disk[i - 2] : i == 4 ? hdd : i == 5 ? tape : cart[0]; }
 enum { M_MAIN, M_FILES, M_MACH, M_CTRL, M_VIDEO, M_SOUND, M_KEYS };
 static int files_shown(void) { return osd_visible() && menu_mode == M_FILES; }
 
@@ -723,8 +927,8 @@ static uint8_t klearn;           // a job waits for its key
 static int kjobs(void) { return kwho == 2 ? 2 : 6; }
 static int kidx(int a) { return kwho == 2 ? KM_CON + 1 + a : kwho * 6 + a; }
 
-enum { MI_CART1, MI_CART2, MI_DISKA, MI_DISKB, MI_RESET, MI_MACH, MI_CTRL, MI_KEYS, MI_VIDEO, MI_SOUND, MI_AUTO, MI_EXIT, MAIN_ITEMS };
-enum { HI_SYS, HI_SPEED, HI_RATE, HI_FM, HI_SLOT2, HI_PSG2, HI_MAP1, HI_MAP2, HI_MOUSE, HI_BORDER, HI_PAUSE, HI_BACK, MACH_ITEMS };
+enum { MI_CART1, MI_CART2, MI_DISKA, MI_DISKB, MI_HDD, MI_TAPE, MI_RESET, MI_MACH, MI_CTRL, MI_KEYS, MI_VIDEO, MI_SOUND, MI_EXIT, MAIN_ITEMS };
+enum { HI_SYS, HI_SPEED, HI_RATE, HI_FM, HI_SLOT2, HI_PSG2, HI_MAP1, HI_MAP2, HI_MOUSE, HI_BORDER, HI_PAUSE, HI_AUTO, HI_BLANK, HI_BACK, MACH_ITEMS };
 enum { CI_MDPAD, CI_SWAP, CI_JOB0, CI_DEFAULT = CI_JOB0 + 4, CI_BACK, CTRL_ITEMS };
 enum { VI_HDMI, VI_SHAPE, VI_SCAN, VI_CBLEND, VI_VGA, VI_HX, VI_HY, VI_RX, VI_RY, VI_BACK, VIDEO_ITEMS };
 enum { SI_LOWPASS, SI_AUDIO, SI_BACK, SOUND_ITEMS };
@@ -786,15 +990,16 @@ static void draw_menu(void)
 	osd_clear();
 	scroll_on = 0;
 	if (menu_mode == M_MAIN) {
-		static const char *const mlabel[4] = { "Cartridge 1", "Cartridge 2", "Disk A", "Disk B" };
+		static const char *const mlabel[6] = { "Cartridge 1", "Cartridge 2", "Disk A", "Disk B", "Hard disk", "Tape" };
+		static const char *const micon[6] = { IC_FILE, IC_FILE, IC_FLOPPY, IC_FLOPPY, IC_HDD, IC_TRACK };
 		draw_title(0);
 		for (int i = 0; i < MAIN_ITEMS; i++) {
 			int sel = i == menu_sel, l = 1 + i;
 			switch (i) {
-			case MI_CART1: case MI_CART2: case MI_DISKA: case MI_DISKB: {
-				const char *p = i < MI_DISKA ? cart[i] : disk[i - MI_DISKA];
-				const char *g = p[0] ? basename_(p) : i == MI_CART2 && slot2_extra ? slot2_names[slot2_extra] : "empty";
-				osd_item(l, i < MI_DISKA ? IC_FILE : IC_FLOPPY, mlabel[i], sel ? scrolled(g, 16) : g, sel, 0);
+			case MI_CART1: case MI_CART2: case MI_DISKA: case MI_DISKB: case MI_HDD: case MI_TAPE: {
+				const char *p = path_of(i);
+				const char *g = i == MI_CART2 && hdd[0] ? "(hard disk)" : p[0] ? basename_(p) : i == MI_CART2 && slot2_extra ? slot2_names[slot2_extra] : "empty";
+				osd_item(l, micon[i], mlabel[i], sel ? scrolled(g, 16) : g, sel, 0);
 				break; }
 			case MI_RESET:  osd_item(l, IC_RESET, "Reset the MSX", 0, sel, 0); break;
 			case MI_MACH:   osd_item(l, IC_CHIPSET, "Machine", 0, sel, 0); break;
@@ -802,7 +1007,6 @@ static void draw_menu(void)
 			case MI_KEYS:   osd_item(l, IC_KEYBOARD, "Keyboard", 0, sel, 0); break;
 			case MI_VIDEO:  osd_item(l, IC_VIDEO, "Picture", 0, sel, 0); break;
 			case MI_SOUND:  osd_item(l, IC_AUDIO, "Sound", 0, sel, 0); break;
-			case MI_AUTO:   osd_item(l, IC_TRACK, "At start", autoload ? "as it was left" : "nothing in", sel, 1); break;
 			case MI_EXIT:   osd_item(l, IC_EXIT, "Exit menu", 0, sel, 0); break;
 			}
 		}
@@ -810,11 +1014,11 @@ static void draw_menu(void)
 			const char *inf = menu_sel <= MI_CART2 && cart_info[menu_sel][0] ? cart_info[menu_sel] : sys_info;
 			if (inf[0]) { snprintf_(v, sizeof(v), " %s", inf); osd_print(14, v, 0); osd_style(14, ST_DIM); }
 		}
-		osd_rule(1 + MI_DISKB); osd_rule(1 + MI_RESET); osd_rule(1 + MI_SOUND);
+		osd_rule(1 + MI_TAPE); osd_rule(1 + MI_RESET); osd_rule(1 + MI_SOUND);
 		if (!sd_mounted) draw_footer("No SD card (FAT32 or exFAT)", 1);
 		else if (status_msg[0]) draw_footer(status_msg, 1);
-		else if (menu_sel <= MI_DISKB) draw_footer("Enter choose   \x1e take out", 0);
-		else if (menu_sel == MI_AUTO) draw_footer("\x1e \x1f change   Esc close", 0);
+		else if (menu_sel == MI_TAPE && tape[0]) draw_footer("Enter choose \x1e out \x1f rewind", 0);
+		else if (menu_sel <= MI_TAPE) draw_footer("Enter choose   \x1e take out", 0);
 		else draw_footer("Enter select   Esc close", 0);
 	}
 	else if (menu_mode == M_MACH) {
@@ -830,10 +1034,12 @@ static void draw_menu(void)
 		osd_item(1 + HI_MOUSE,  IC_JOYSTICK, "Mouse", mouse_names[mouse], menu_sel == HI_MOUSE, 1);
 		osd_item(1 + HI_BORDER, IC_VIDEO, "Border", border ? "shown" : "hidden", menu_sel == HI_BORDER, 1);
 		osd_item(1 + HI_PAUSE,  IC_MACHINE, "Pause with the menu", pause_menu ? "on" : "off", menu_sel == HI_PAUSE, 1);
+		osd_item(1 + HI_AUTO,   IC_TRACK, "At start", autoload ? "as it was left" : "nothing in", menu_sel == HI_AUTO, 1);
+		osd_item(1 + HI_BLANK,  IC_FLOPPY, "New blank disk in A", 0, menu_sel == HI_BLANK, 0);
 		osd_item(1 + HI_BACK,   IC_EXIT, "Back", 0, menu_sel == HI_BACK, 0);
-		osd_rule(1 + HI_RATE); osd_rule(1 + HI_PSG2); osd_rule(1 + HI_MAP2); osd_rule(1 + HI_PAUSE);
-		draw_footer(mach_dirty ? "The MSX restarts when you go back" :
-		            menu_sel == HI_BACK ? "Enter select   Esc back" : "\x1e \x1f change   Esc back", mach_dirty);
+		osd_rule(1 + HI_RATE); osd_rule(1 + HI_PSG2); osd_rule(1 + HI_MAP2); osd_rule(1 + HI_AUTO);
+		draw_footer(mach_dirty ? "Going back restarts the MSX" :
+		            status_msg[0] ? status_msg : menu_sel >= HI_BLANK ? "Enter select   Esc back" : "\x1e \x1f change   Esc back", mach_dirty);
 	}
 	else if (menu_mode == M_CTRL) {
 		draw_title("Controls");
@@ -928,11 +1134,11 @@ static void draw_menu(void)
 		draw_footer(menu_sel == SI_BACK ? "Enter select   Esc back" : "\x1e \x1f change   Esc back", 0);
 	}
 	else {
-		draw_title(pick >= 2 ? "Choose a disk" : "Choose a cartridge");
+		draw_title(pick == 5 ? "Choose a tape" : pick == 4 ? "Choose a hard disk" : pick >= 2 ? "Choose a disk" : "Choose a cartridge");
 		for (int i = 0; i < 13; i++) {
 			int n = menu_top + i;
 			if (i >= wn) break;
-			const char *ic = ISDIR(n) ? (strcmp(FNAME(n), "..") ? IC_FOLDER : IC_PARENT) : pick >= 2 ? IC_FLOPPY : IC_FILE;
+			const char *ic = ISDIR(n) ? (strcmp(FNAME(n), "..") ? IC_FOLDER : IC_PARENT) : pick == 5 ? IC_TRACK : pick == 4 ? IC_HDD : pick >= 2 ? IC_FLOPPY : IC_FILE;
 			const char *nm = !strcmp(FNAME(n), "..") ? "Parent folder" : is_card_name(FNAME(n)) ? drive_name(FNAME(n)) : FNAME(n);
 			if (n == menu_sel) { strlcpy_(v, scrolled(nm, 28), 29); nm = v; }
 			osd_item(2 + i, ic, nm, 0, n == menu_sel, 0);
@@ -942,8 +1148,8 @@ static void draw_menu(void)
 		osd_print(1, v, 0);
 		osd_style(1, ST_DIM);
 		osd_rule(1);
-		if (!file_count) osd_item(3, 0, pick >= 2 ? "No disks here" : "No cartridges here", 0, 0, 0);
-		draw_footer(pick >= 2 ? ".dsk disks (720 KB, 360 KB)" : ".rom cartridges", 0);
+		if (!file_count) osd_item(3, 0, "Nothing of that kind here", 0, 0, 0);
+		draw_footer(pick == 5 ? ".cas tapes" : pick == 4 ? ".vhd hard disks (needs Nextor)" : pick >= 2 ? ".dsk disks (720 KB, 360 KB)" : ".rom cartridges", 0);
 	}
 	osd_update();
 }
@@ -968,14 +1174,14 @@ static void menu_close(void)
 	core_write();
 }
 
-static char *pick_path(void) { return pick >= 2 ? disk[pick - 2] : cart[pick]; }
+static char *pick_path(void) { return path_of(pick); }
 
 static void open_files(int what)
 {
 	pick = what;
 	menu_mode = M_FILES;
 	const char *p = pick_path();
-	if (!p[0]) p = pick >= 2 ? (disk[0][0] ? disk[0] : disk[1]) : (cart[0][0] ? cart[0] : cart[1]);   // (where the other one came from)
+	if (!p[0]) for (int i = 0; i < 6 && !p[0]; i++) p = path_of(pick ^ 1 ^ i);                        // (where the other one came from, or anything else)
 	if (p[0]) {
 		strlcpy_(cur_dir, p, sizeof(cur_dir));
 		char *s = strrchr(cur_dir, '/'); if (s) *s = 0; else cur_dir[0] = 0;
@@ -1017,13 +1223,25 @@ static __attribute__((noinline)) void menu_key(int k)
 				if (k != MK_LEFT) open_files(menu_sel);
 				else { disk[menu_sel - MI_DISKA][0] = 0; disk_out(menu_sel - MI_DISKA); cfg_save(); }
 				break;
+			case MI_HDD:
+				if (k != MK_LEFT) open_files(menu_sel);
+				else if (hdd[0]) {                  // taken out: the MSX starts again without its interface
+					hdd[0] = 0;
+					draw_footer("Starting the MSX...", 0); osd_update();
+					msx_start(); cfg_save();
+				}
+				break;
+			case MI_TAPE:
+				if (k == MK_ENTER || !tape[0]) { if (k != MK_LEFT) open_files(menu_sel); }
+				else if (k == MK_RIGHT) { tape_in(); strlcpy_(status_msg, "Tape rewound", sizeof(status_msg)); }
+				else { tape[0] = 0; tape_out(); cfg_save(); }
+				break;
 			case MI_RESET:  if (k == MK_ENTER) { console_reset(); menu_close(); return; } break;
 			case MI_MACH:   if (k != MK_LEFT) { menu_mode = M_MACH; menu_sel = 0; mach_dirty = 0; } break;
 			case MI_CTRL:   if (k != MK_LEFT) { menu_mode = M_CTRL; menu_sel = 0; } break;
 			case MI_KEYS:   if (k != MK_LEFT) { menu_mode = M_KEYS; menu_sel = 0; } break;
 			case MI_VIDEO:  if (k != MK_LEFT) { menu_mode = M_VIDEO; menu_sel = 0; } break;
 			case MI_SOUND:  if (k != MK_LEFT) { menu_mode = M_SOUND; menu_sel = 0; } break;
-			case MI_AUTO:   autoload = !autoload; cfg_save(); break;
 			case MI_EXIT:   if (k == MK_ENTER) { menu_close(); return; } break;
 			}
 			break;
@@ -1031,6 +1249,7 @@ static __attribute__((noinline)) void menu_key(int k)
 	}
 	else if (menu_mode == M_MACH) {
 		int d = k == MK_LEFT ? -1 : 1;
+		status_msg[0] = 0;
 		switch (k) {
 		case MK_UP:   menu_sel = (menu_sel + MACH_ITEMS - 1) % MACH_ITEMS; break;
 		case MK_DOWN: menu_sel = (menu_sel + 1) % MACH_ITEMS; break;
@@ -1052,6 +1271,13 @@ static __attribute__((noinline)) void menu_key(int k)
 			case HI_MOUSE:  mouse = step3(mouse, k); break;
 			case HI_BORDER: border = !border; break;
 			case HI_PAUSE:  pause_menu = !pause_menu; break;
+			case HI_AUTO:   autoload = !autoload; break;
+			case HI_BLANK:
+				if (k == MK_ENTER) {
+					draw_footer("Making a blank disk...", 0); osd_update();
+					if (blank_disk(0)) strlcpy_(status_msg, "A blank disk is in drive A", sizeof(status_msg));
+				}
+				break;
 			case HI_BACK:   if (k == MK_ENTER) { cfg_save(); mach_leave(); draw_menu(); return; } break;
 			}
 			core_write(); cfg_save();
@@ -1182,7 +1408,13 @@ static __attribute__((noinline)) void menu_key(int k)
 				snprintf_(path, sizeof(path), "%s/%s", cur_dir, FNAME(menu_sel));
 				draw_footer("Loading...", 0); osd_update();
 				menu_mode = M_MAIN; menu_sel = MI_CART1 + pick;
-				if (pick >= 2) {
+				if (pick == 5) {
+					strlcpy_(tape, path, PATH_LEN);
+					if (!tape_in()) tape[0] = 0;
+					cfg_save();
+					if (tape[0] && running) { menu_close(); return; }
+				}
+				else if (pick == 2 || pick == 3) {
 					// a disk goes in while the MSX runs
 					strlcpy_(disk[pick - 2], path, PATH_LEN);
 					if (!disk_in(pick - 2)) disk[pick - 2][0] = 0;
@@ -1191,9 +1423,9 @@ static __attribute__((noinline)) void menu_key(int k)
 				}
 				else {
 					save_flush();
-					strlcpy_(cart[pick], path, PATH_LEN);
-					map_sel[pick] = 0;              // (a new cartridge: its mapper found again)
-					int ok = msx_start() && cart[pick][0];
+					strlcpy_(pick_path(), path, PATH_LEN);
+					if (pick < 2) map_sel[pick] = 0;    // (a new cartridge: its mapper found again)
+					int ok = msx_start() && pick_path()[0] && !status_msg[0];
 					cfg_save();
 					if (ok) { menu_close(); return; }
 				}
@@ -1305,13 +1537,14 @@ int main(void)
 	msx_keys_clear();
 	set_video();
 	core_write();
-	if (!autoload) { cart[0][0] = cart[1][0] = 0; disk[0][0] = disk[1][0] = 0; }
+	if (!autoload) { cart[0][0] = cart[1][0] = 0; disk[0][0] = disk[1][0] = 0; hdd[0] = 0; tape[0] = 0; }
 	int ok = sd_mounted && msx_start();
 	if (!ok || !autoload) menu_open();
 	input_pads(1);
 	for (;;) {
 		input_poll();
 		disk_poll();
+		tape_poll();
 		if ((osd_visible() || input_pads_held()) != joyoff_set) core_write();
 		POST = 0x80 | ((millis() >> 9) & 0x3F);
 		uint32_t mp;

@@ -75,6 +75,9 @@
 #define IMG_MOUNT   REG(0x26)   // [1:0] drive, [8] read only: a disk goes in (its size: IMG_SIZE) or out
 #define IMG_SIZE    REG(0x27)
 #define BLK_RES     REG(0x29)   // the request's result
+#define ITEM        REG(0x20)   // an item for the core: 0x000 | a tape byte, 0x100 | a tape pilot ([0] long), 0x200 | a byte of the time, 0x300 | the tape's control
+#define CORE_STAT3  REG(0x28)   // [5:0] room in the tape's queue
+#define I2C         REG(0x2A)   // write [1:0] pull {SDA, SCL} low; read [1:0] {SDA, SCL}
 // SRAM (byte addresses / 2: next/msxnext_core.sv)
 #define SRAM_MAIN   (0x020000u >> 1)
 #define SRAM_LOGO   (0x028000u >> 1)

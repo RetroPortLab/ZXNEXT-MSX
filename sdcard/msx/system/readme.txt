@@ -20,3 +20,7 @@ Example, the free C-BIOS (from the C-BIOS project, cbios.sourceforge.net):
 (C-BIOS starts cartridges; it has no BASIC and no disk drives.)
 
 A real machine's ROMs must be your own.
+
+For a hard disk (.vhd): put Nextor's kernel ROM for the Sunrise IDE
+interface here, in this folder itself (a .rom with "nextor" in its name).
+Nextor is free: github.com/Konamiman/Nextor, under Releases.

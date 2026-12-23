@@ -19,6 +19,7 @@ module msx2p
 	input             cold,           // power on: the F4 flag says so
 	input             pause,
 	output reg        ce_3m58,
+	output            cpu_ce,         // a CPU clock (for the tape)
 
 	// options
 	input       [1:0] speed,          // 0 3.58, 1 5.37, 2 7.16, 3 10.74 MHz
@@ -66,6 +67,14 @@ module msx2p
 	output      [7:0] sd_buff_din,
 	input             sd_buff_wr,
 
+	// the hard disk (msx_ide.sv: slot 2, when c2_kind is 10), its sectors through the firmware too
+	input             ide_present,
+	output     [28:0] ide_regs,
+	output      [7:0] ide_idx,
+	output            ide_rq_rd, ide_rq_wr, ide_rq_id,
+	input             ide_ack, ide_ok,
+	output      [7:0] ide_bq,
+
 	// RTC
 	input      [64:0] rtc,
 
@@ -102,6 +111,7 @@ always @* case (speed)
 endcase
 wire en_p = sel_p & ~en_n & ~pause;
 always @(posedge clk) en_n <= en_p;
+assign cpu_ce = en_p;
 
 // ---------------------------------------------------------------- the CPU
 wire [15:0] A;
@@ -172,6 +182,16 @@ msx_fdc fdc (.clk(clk), .reset(reset), .style(disk_style), .sel(fdc_sel), .rd(~r
 	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack), .sd_res(sd_res),
 	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr));
 
+// the hard disk interface, in slot 2
+wire [18:0] ide_a;
+wire        ide_hit, ide_reg;
+wire  [7:0] ide_q;
+wire        ide_on = c2_kind == 4'd10;
+msx_ide ide (.clk(clk), .reset(reset), .on(ide_on), .present(ide_present), .sel(s2 & mem), .a(A), .d(D), .req(req), .rd(~rd_n), .wr(~wr_n),
+	.bank_mask(c2_mask[5:1]), .rom_a(ide_a), .rom_hit(ide_hit), .reg_sel(ide_reg), .q(ide_q),
+	.regs(ide_regs), .idx(ide_idx), .rq_rd(ide_rq_rd), .rq_wr(ide_rq_wr), .rq_id(ide_rq_id), .ack(ide_ack), .ok(ide_ok),
+	.b_addr(sd_buff_addr), .b_d(sd_buff_dout), .b_wr(sd_buff_wr), .b_q(ide_bq));
+
 reg hit, can_wr;
 reg kanji_rd;
 always @* begin
@@ -182,6 +202,7 @@ always @* begin
 		else if (!A[14])        begin mem_a = 22'h028000 | {8'd0, A[13:0]}; hit = rom_on[0]; end
 	end
 	else if (s1)                begin mem_a = c1_sram ? 22'h3FC000 | {9'd0, A[12:0]} : 22'h100000 + {1'b0, c1_a}; hit = c1_hit | c1_sram; can_wr = c1_sram | (c1_hit & c1_ram); end
+	else if (s2 && ide_on)      begin mem_a = {3'b110, ide_a}; hit = ide_hit; end
 	else if (s2)                begin mem_a = c2_sram ? 22'h3FE000 | {9'd0, A[12:0]} : {2'b11, c2_a[19:0]}; hit = c2_hit | c2_sram; can_wr = c2_sram | (c2_hit & c2_ram); end
 	else if (s30)               begin mem_a = 22'h030000 | {6'd0, A[15:0]}; hit = A[15:14] == 0 ? rom_on[1] : A[15:14] != 2'd3 && rom_on[4]; end
 	else if (s31)               begin mem_a = 22'h02C000 | {8'd0, A[13:0]}; hit = rom_on[2] & A[15:14] == 2'd1; end
@@ -309,6 +330,7 @@ always @(posedge clk)
 	endcase
 	else if (ffff)            din <= ~subr;
 	else if (c1_scc | c2_scc) din <= scc_q;
+	else if (ide_reg)         din <= ide_q;
 	else if (fdc_sel)         din <= fdc_q;
 	else                      din <= hit ? mem_q : 8'hFF;
 endmodule

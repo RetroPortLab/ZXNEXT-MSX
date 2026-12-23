@@ -1,5 +1,5 @@
-/* NEXTMSX control CPU: 64 KB block RAM at 0 */
-MEMORY { RAM (rwx) : ORIGIN = 0x00000000, LENGTH = 64K }   /* (16 block RAMs: two disks open and the cartridges' and disks' paths) */
+/* NEXTMSX control CPU: 72 KB block RAM at 0 */
+MEMORY { RAM (rwx) : ORIGIN = 0x00000000, LENGTH = 72K }   /* (18 block RAMs: two disks open and the cartridges' and disks' paths) */
 SECTIONS {
 	.text : { KEEP(*start.o(.text.start)) *(.text*) *(.rodata*) *(.srodata*) } > RAM
 	.data : { *(.data*) *(.sdata*) } > RAM

@@ -43,7 +43,7 @@ read_vhdl [list $rtl/T80/T80_Pack.vhd $rtl/T80/T80_ALU.vhd $rtl/T80/T80_MCode.vh
 read_verilog -sv [concat [list $rtl/vdp/vdp_package.sv] [lsearch -all -inline -not [lsort [glob $rtl/vdp/*.sv]] *vdp_package.sv]]
 read_verilog [concat [list $rtl/opll/src/IKAOPLL.v] [lsort [glob $rtl/opll/src/IKAOPLL_modules/*.v]]]
 read_verilog [list $rtl/jt49/jt49.v $rtl/jt49/jt49_cen.v $rtl/jt49/jt49_div.v $rtl/jt49/jt49_eg.v $rtl/jt49/jt49_exp.v $rtl/jt49/jt49_noise.v $rtl/jt8255.v]
-read_verilog -sv [list $rtl/rtc.sv $rtl/scc_dual.sv $rtl/wd1793.sv $rtl/msx_fdc.sv $rtl/msx_cart.sv $rtl/msx2p.sv]
+read_verilog -sv [list $rtl/rtc.sv $rtl/scc_dual.sv $rtl/wd1793.sv $rtl/msx_fdc.sv $rtl/msx_tape.sv $rtl/msx_ide.sv $rtl/msx_cart.sv $rtl/msx2p.sv]
 read_verilog -sv [list $root/next/msxnext_core.sv]
 read_verilog [list \
 	$root/next/msxnext_top.v \
@@ -54,7 +54,7 @@ read_verilog [list \
 	$root/next/picorv32.v \
 	$root/next/osd.v ]
 read_verilog -sv [glob $root/next/hdmi/*.sv]
-# the firmware: 16 block RAMs of 1K words, fw_a.hex ... (the newer of a
+# the firmware: 18 block RAMs of 1K words, fw_a.hex ... (the newer of a
 # local fw/build and the committed fw/hex copy)
 set fwdir $root/fw/hex
 if {[file exists $root/fw/build/fw_a.hex] && [file mtime $root/fw/build/fw_a.hex] > [file mtime $fwdir/fw_a.hex]} {

@@ -430,6 +430,19 @@ set_property DRIVE 8 [get_ports vsync_o]
 # I2C to the Next's real-time clock (0.7.6; pins and settings as the SpecNext
 # zxnext_pins_issue5.xdc): open drain, the firmware bit-bangs it
 
+# I2C to the Next's real-time clock (pins and settings as the SpecNext
+# zxnext_pins_issue5.xdc, as NEXTMacPlus): open drain, the firmware bit-bangs it
+set_property PACKAGE_PIN V10 [get_ports i2c_scl_io]
+set_property IOSTANDARD LVTTL [get_ports i2c_scl_io]
+set_property DRIVE 4 [get_ports i2c_scl_io]
+set_property PULLUP true [get_ports i2c_scl_io]
+set_property PACKAGE_PIN V11 [get_ports i2c_sda_io]
+set_property IOSTANDARD LVTTL [get_ports i2c_sda_io]
+set_property DRIVE 4 [get_ports i2c_sda_io]
+set_property PULLUP true [get_ports i2c_sda_io]
+set_false_path -from [get_ports {i2c_*}]
+set_false_path -to   [get_ports {i2c_*}]
+
 # ---- the SRAM sequencer's two clocks (clk_mem is four clk_sys, in phase)
 # Slot B's request (the nets sb_k_*: the CPU's address through the slots and
 # the mappers, or the host port's) is worked out in a clk_sys clock and taken

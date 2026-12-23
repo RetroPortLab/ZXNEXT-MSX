@@ -36,6 +36,8 @@ rtl/rtc.sv
 rtl/scc_dual.sv
 rtl/wd1793.sv
 rtl/msx_fdc.sv
+rtl/msx_tape.sv
+rtl/msx_ide.sv
 rtl/msx_cart.sv
 rtl/msx2p.sv
 next/msxnext_top.v

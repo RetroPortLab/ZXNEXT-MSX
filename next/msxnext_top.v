@@ -80,6 +80,10 @@ module msxnext_top
 	output        esp_cts_n_o,
 	output        bus_int_n_o,
 
+	// I2C: the Next's real-time clock
+	inout         i2c_scl_io,
+	inout         i2c_sda_io,
+
 	// the configuration flash: not used (deselected)
 	output        flash_cs_n_o,
 	inout   [3:0] flash_d_io        // D00 (MOSI), D01 (MISO), D02, D03
@@ -146,6 +150,9 @@ genvar ri;
 generate for (ri = 0; ri < 8; ri = ri + 1) begin : krow
 	assign keyb_row_o[ri] = keyb_row_n[ri] ? 1'bz : 1'b0;
 end endgenerate
+wire        i2c_scl_low, i2c_sda_low;
+assign i2c_scl_io = i2c_scl_low ? 1'b0 : 1'bz;
+assign i2c_sda_io = i2c_sda_low ? 1'b0 : 1'bz;
 assign ps2_clk_io  = ps2_clk_low[0] ? 1'b0 : 1'bz;
 assign ps2_data_io = ps2_dat_low[0] ? 1'b0 : 1'bz;
 assign ps2_pin6_io = ps2_clk_low[1] ? 1'b0 : 1'bz;
@@ -202,7 +209,9 @@ msxnext_core core
 	.pcm_ce      (pcm_ce),
 	.misc        (misc),
 	.video_cfg   (video_cfg),
-	.pos_cfg     (pos_cfg)
+	.pos_cfg     (pos_cfg),
+	.i2c_in      ({i2c_sda_io, i2c_scl_io}),
+	.i2c_low     ({i2c_sda_low, i2c_scl_low})
 );
 
 // ------------------------------------------------------------------ video: 480p/720p for HDMI and VGA

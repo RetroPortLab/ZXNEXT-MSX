@@ -29,5 +29,5 @@ msxnext_core core(.clk_sys(clk_sys), .clk_mem(clk_mem), .reset(reset),
 	.keyb_row_n(krow_n), .keyb_col_n(kcol_n), .joy_pins(6'h3F), .joy_sel(), .buttons_n(3'b111), .uart_tx(),
 	.vid_r(r), .vid_g(g), .vid_b(b), .vid_ce(ce), .vid_hbl(hbl), .vid_vbl(vbl), .vid_hs(hs), .vid_vs(vs), .vid_blank(), .vid_border(),
 	.locked_sys(1'b1), .vid_lines(10'd262), .io_osd(), .io_strobe(), .io_din(), .audio_l(), .audio_r(), .pcm_l(pcm), .pcm_r(), .pcm_ce(),
-	.misc(), .video_cfg(), .pos_cfg());
+	.misc(), .video_cfg(), .pos_cfg(), .i2c_in(2'b11), .i2c_low());
 endmodule

@@ -15,11 +15,11 @@ always @(posedge clk) begin
 end
 wire [9:0] p1,p2; wire signed [14:0] s1,s2; wire signed [15:0] op;
 assign audio = {6'd0,p1}; assign opll = op; assign scc = {s1[14],s1};
-msx2p m(.clk(clk),.reset(reset),.cold(cold),.pause(1'b0),.ce_3m58(),.speed(speed),.force_hz(force_hz),.hz50(hz50),.rom_on(rom_on),.f4_inv(f4_inv),.kanji_on(kanji_on),.ram_mask(5'd31),
+msx2p m(.clk(clk),.reset(reset),.cold(cold),.pause(1'b0),.ce_3m58(),.cpu_ce(),.speed(speed),.force_hz(force_hz),.hz50(hz50),.rom_on(rom_on),.f4_inv(f4_inv),.kanji_on(kanji_on),.ram_mask(5'd31),
 	.c1_kind(k1),.c2_kind(k2),.c1_mask(m1),.c2_mask(m2),.c1_base(bs1),.c2_base(bs2),.opll_on(1'b1),.psg2_on(1'b1),.border(1'b1),.disk_style(disk_style),
 	.mem_a(ma),.mem_d(md),.mem_we(mwe),.mem_q(mq),.mem_act(),.vram_a(va),.vram_d(vd),.vram_we(vwe),.vram_q(vq),
 	.kb_row(kb_row),.kb_col(kb_col),.joy1(joy1),.joy2(6'h3F),.joy_strobe(),.tape_in(1'b0),.motor_on(),.caps(),.kana(),.key_click(),
-	.disk_in(disk_in),.disk_wp(2'b00),.disk_new(2'b00),.disk_drive(disk_drive),.disk_busy(),.sd_lba(sd_lba),.sd_rd(sd_rd),.sd_wr(sd_wr),.sd_ack(sd_ack),.sd_res(sd_res),.sd_buff_addr(sba),.sd_buff_dout(sbd),.sd_buff_din(sbq),.sd_buff_wr(sbw),.rtc(65'd0),.r(r),.g(g),.b(b),.hs(hs),.vs(vs),.hblank(hblank),.vblank(vblank),.de(de),.dhclk(dhclk),.dlclk(dlclk),
+	.disk_in(disk_in),.disk_wp(2'b00),.disk_new(2'b00),.disk_drive(disk_drive),.disk_busy(),.sd_lba(sd_lba),.sd_rd(sd_rd),.sd_wr(sd_wr),.sd_ack(sd_ack),.sd_res(sd_res),.sd_buff_addr(sba),.sd_buff_dout(sbd),.sd_buff_din(sbq),.sd_buff_wr(sbw),.ide_present(1'b0),.ide_regs(),.ide_idx(),.ide_rq_rd(),.ide_rq_wr(),.ide_rq_id(),.ide_ack(1'b0),.ide_ok(1'b0),.ide_bq(),.rtc(65'd0),.r(r),.g(g),.b(b),.hs(hs),.vs(vs),.hblank(hblank),.vblank(vblank),.de(de),.dhclk(dhclk),.dlclk(dlclk),
 	.interlace(),.field(),.snd_psg1(p1),.snd_psg2(p2),.snd_opll(op),.snd_scc1(s1),.snd_scc2(s2),.dbg_a(dbg_a),.dbg_m1(dbg_m1));
 integer fr=0, vw=0, vr=0, nz=0, den=0; reg vsq=0; always @(posedge clk) begin vsq<=vs; if (m.cs_vdp&&m.req&&!m.wr_n&&m.A[0]) begin if(fr>2&&fr<400&&vw<4000) $display("VR %02x f%0d",m.D,fr); vw<=vw+1; end if(|{r,g,b}) nz<=nz+1; if(de) den<=den+1;
  if(vs&&!vsq) begin fr<=fr+1; if(fr%20==0) $display("F%0d vdpw %0d nz %0d de %0d disp %b mode g%b bwin %b pal7 %h", fr,vw,nz,den,m.vdp.REG_R1_DISP_ON,{m.vdp.VDPMODEGRAPHIC7,m.vdp.VDPMODEGRAPHIC4,m.vdp.VDPMODEGRAPHIC1,m.vdp.VDPMODETEXT1},m.vdp.BWINDOW,m.vdp.REG_R7_FRAME_COL); nz<=0; den<=0; end end

@@ -6,6 +6,7 @@
 //       2 ASCII 8K   3 ASCII 16K     4 Konami (no SCC)   5 Konami SCC
 //       6 ASCII 8K with 8 KB SRAM    7 ASCII 16K with 2 KB SRAM
 //       8 SCC+ sound cartridge (128 KB RAM)              9 generic 8K banks
+//       10 the hard disk interface (msx_ide.sv has the slot: nothing here)
 module msx_cart
 (
 	input             clk, reset,

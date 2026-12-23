@@ -39,6 +39,10 @@
 // core_cfg9 (0x2C): [3:0] cartridge 1's mapper, [7:4] 2's (rtl/msx_cart.sv),
 //   [9:8] cartridge 1's start (16 KB pages in), [11:10] 2's, [16:12] the
 //   ROMs loaded: {Kanji driver, disk, MSX-MUSIC, sub, logo}
+// core_status3 (0x28): [5:0] room in the tape's queue
+// cartridge 2's mapper 10 is the hard disk interface (its ROM in cartridge
+//   2's place); the hard disk is drive 2 of the disks below, and drive 3
+//   is its IDENTIFY block
 // disks (0x22-0x29, as NEXTOric): a sector at a time, asked for by
 //   rtl/wd1793.sv; drive 0 is A, 1 is B.  0x26 / 0x27 put a disk in (its
 //   size 0: out)
@@ -119,7 +123,10 @@ module msxnext_core
 
 	output  [7:0] misc,
 	output [15:0] video_cfg,
-	output [31:0] pos_cfg      // the picture's position (0x32)
+	output [31:0] pos_cfg,     // the picture's position (0x32)
+	// the Next's real-time clock (I2C): {SDA, SCL}
+	input   [1:0] i2c_in,
+	output  [1:0] i2c_low
 );
 
 assign sram_ce_n = 1'b0;
@@ -130,8 +137,13 @@ wire        sd_rd, sd_wr, sd_buff_wr, img_readonly, disk_drive, disk_busy;
 wire  [3:0] blk_ack, img_mounted;
 wire  [8:0] sd_buff_addr;
 wire  [7:0] sd_buff_dout, sd_buff_din;
-wire  [3:0] blk_rd = {2'b00, sd_rd & disk_drive, sd_rd & ~disk_drive};
-wire  [3:0] blk_wr = {2'b00, sd_wr & disk_drive, sd_wr & ~disk_drive};
+// the hard disk's (rtl/msx_ide.sv): drive 2 its sectors, drive 3 IDENTIFY's
+// block; drive 3's "lba" is which sector of the command drive 2 wants
+wire [28:0] ide_regs;
+wire  [7:0] ide_idx, ide_bq;
+wire        ide_rq_rd, ide_rq_wr, ide_rq_id;
+wire  [3:0] blk_rd = {ide_rq_id, ide_rq_rd, sd_rd & disk_drive, sd_rd & ~disk_drive};
+wire  [3:0] blk_wr = {1'b0, ide_rq_wr, sd_wr & disk_drive, sd_wr & ~disk_drive};
 
 // ------------------------------------------------------------------ control CPU
 wire [55:0] keyb_matrix;
@@ -157,7 +169,7 @@ wire soc_sd_cs_n, soc_sd_card, soc_flash;
 assign sd_cs_n  = soc_sd_cs_n |  soc_sd_card | soc_flash;
 assign sd_cs1_n = soc_sd_cs_n | ~soc_sd_card | soc_flash;
 
-localparam FW_WORDS = 16384;    // 64 KB, 16 block RAMs (fw_a.hex ... fw_p.hex)
+localparam FW_WORDS = 18432;    // 72 KB, 18 block RAMs (fw_a.hex ... fw_r.hex)
 host_soc #(
 	.RAM_WORDS(FW_WORDS),
 `ifdef SIM_FAST
@@ -189,8 +201,8 @@ host_soc #(
 	.buttons      (btn_s2),
 	.joy_raw      ({ext_r[5], ext_l[5], ext_r[4:0], joy_r, ext_l[4:0], joy_l}),
 	.uart_tx      (soc_uart_tx),
-	.i2c_in       (2'b11),
-	.i2c_low      (),
+	.i2c_in       (i2c_in),
+	.i2c_low      (i2c_low),
 	.post_code    (post_code),
 	.trap         (),
 	.misc         (misc),
@@ -216,13 +228,13 @@ host_soc #(
 	.key          (ps2_key),
 	.blk_rd       (blk_rd),
 	.blk_wr       (blk_wr),
-	.blk_lba      ({4{sd_lba}}),
+	.blk_lba      ({24'd0, ide_idx, 3'd0, ide_regs, sd_lba, sd_lba}),
 	.blk_ack      (blk_ack),
 	.blk_res      (sd_res),
 	.buff_addr    (sd_buff_addr),
 	.buff_dout    (sd_buff_dout),
 	.buff_wr      (sd_buff_wr),
-	.buff_din     ({4{sd_buff_din}}),
+	.buff_din     ({ide_bq, ide_bq, sd_buff_din, sd_buff_din}),
 	.img_mounted  (img_mounted),
 	.img_size     (img_size),
 	.img_readonly (img_readonly)
@@ -353,10 +365,29 @@ wire [7:0] kb_col = kb_row < 4'd11 ? ~kb_m[kb_row * 8 +: 8] : 8'hFF;
 
 // disks in the drives
 reg  [1:0] disk_in = 0, disk_wp = 0, disk_new = 0;
+reg        hdd_in = 0;
 always @(posedge clk_sys) begin
+	if (img_mounted[2]) hdd_in <= img_size != 0;
 	if (img_mounted[0]) begin disk_in[0] <= img_size != 0; disk_wp[0] <= img_readonly; disk_new[0] <= ~disk_new[0]; end
 	if (img_mounted[1]) begin disk_in[1] <= img_size != 0; disk_wp[1] <= img_readonly; disk_new[1] <= ~disk_new[1]; end
 end
+
+// ------------------------------------------------------------------ items from the firmware
+// Register 0x20 (ten bits, and a bit that turns over with each write):
+//   [9:8] 0  a byte of the tape            1  a pilot tone of the tape
+//         2  a byte of the time: seconds, minutes, hours, day, month, year
+//            (from 2000), day of the week, each BCD, in that order
+//         3  the tape's control (rtl/msx_tape.sv)
+reg         key_t = 0, item_wr = 0;
+reg  [63:0] rtc_bcd = 0;
+always @(posedge clk_sys) begin
+	key_t   <= ps2_key[10];
+	item_wr <= key_t != ps2_key[10];
+	if (item_wr && ps2_key[9:8] == 2'd2) rtc_bcd <= {8'd0, ps2_key[7:0], rtc_bcd[55:8]};
+end
+wire        cpu_ce, tape_out, tape_starved, motor_on;
+wire  [5:0] tape_free;
+msx_tape tape (.clk(clk_sys), .tick(cpu_ce), .motor(motor_on), .wr(item_wr), .item(ps2_key[9:0]), .out(tape_out), .free(tape_free), .starved(tape_starved));
 
 // ------------------------------------------------------------------ the MSX
 wire [21:0] mem_a;
@@ -365,13 +396,13 @@ wire        mem_we;
 wire [15:0] vram_a;
 wire  [1:0] vram_we;
 reg  [15:0] vram_q = 0;
-wire        motor_on, caps, kana, key_click, dhclk, hblank, vblank, hs, vs, cpu_act;
+wire        caps, kana, key_click, dhclk, hblank, vblank, hs, vs, cpu_act;
 wire  [9:0] snd_psg1, snd_psg2;
 wire signed [15:0] snd_opll;
 wire signed [14:0] snd_scc1, snd_scc2;
 msx2p msx
 (
-	.clk(clk_sys), .reset(core_reset), .cold(cfg[19]), .pause(paused), .ce_3m58(),
+	.clk(clk_sys), .reset(core_reset), .cold(cfg[19]), .pause(paused | tape_starved), .ce_3m58(), .cpu_ce(cpu_ce),
 	.speed(cpu_speed), .force_hz(cfg[3]), .hz50(cfg[4]),
 	.rom_on(cfg9[16:12]), .f4_inv(cfg[8]), .kanji_on(cfg[5]), .ram_mask(5'd31),
 	.c1_kind(cfg9[3:0]), .c2_kind(cfg9[7:4]), .c1_mask(cfg8[31:24]), .c2_mask(cfg5[31:24]), .c1_base(cfg9[9:8]), .c2_base(cfg9[11:10]),
@@ -379,11 +410,13 @@ msx2p msx
 	.mem_a(mem_a), .mem_d(mem_d), .mem_we(mem_we), .mem_q(mem_q), .mem_act(cpu_act),
 	.vram_a(vram_a), .vram_d(vram_d), .vram_we(vram_we), .vram_q(vram_q),
 	.kb_row(kb_row), .kb_col(kb_col), .joy1(port1), .joy2(port2), .joy_strobe(joy_strobe),
-	.tape_in(1'b0), .motor_on(motor_on), .caps(caps), .kana(kana), .key_click(key_click),
+	.tape_in(tape_out), .motor_on(motor_on), .caps(caps), .kana(kana), .key_click(key_click),
 	.disk_in(disk_in), .disk_wp(disk_wp), .disk_new(disk_new), .disk_drive(disk_drive), .disk_busy(disk_busy),
-	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(|blk_ack), .sd_res(sd_res),
+	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(|blk_ack[1:0]), .sd_res(sd_res),
 	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
-	.rtc(65'd0),
+	.ide_present(hdd_in), .ide_regs(ide_regs), .ide_idx(ide_idx), .ide_rq_rd(ide_rq_rd), .ide_rq_wr(ide_rq_wr), .ide_rq_id(ide_rq_id),
+	.ide_ack(|blk_ack[3:2]), .ide_ok(sd_res[31]), .ide_bq(ide_bq),
+	.rtc({1'b0, rtc_bcd}),
 	.r(vid_r), .g(vid_g), .b(vid_b), .hs(hs), .vs(vs), .hblank(hblank), .vblank(vblank), .de(), .dhclk(dhclk), .dlclk(),
 	.interlace(), .field(),
 	.snd_psg1(snd_psg1), .snd_psg2(snd_psg2), .snd_opll(snd_opll), .snd_scc1(snd_scc1), .snd_scc2(snd_scc2),
@@ -429,7 +462,7 @@ end
 
 assign core_status  = {16'd0, paused, 10'd0, disk_drive, disk_busy, motor_on, kana, caps};
 assign core_status2 = {21'd0, locked_sys, vid_lines};
-assign core_status3 = 32'd0;
+assign core_status3 = {26'd0, tape_free};
 
 // ------------------------------------------------------------------ SRAM
 // Two accesses in every clk_sys clock, sequenced by clk_mem (four steps a

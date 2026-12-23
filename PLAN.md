@@ -1,6 +1,6 @@
 # NEXTMSX: plan and state (23 Dec 2026)
 
-An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.4 is the first version that can be built (build_all_0.4.bat).** Everything below was checked in simulation only; nothing has run on a Next yet.
+An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.4 was the first version built (23 Dec 2026): Vivado met timing with +0.259 ns, 11,543 LUTs (55%), 25 block RAM tiles. 0.5 adds tapes, a hard disk, the clock, blank disks.** Nothing has been reported from a Next yet; the checks below are simulation.
 
 ## Tyke's choices (23 Dec 2026)
 - MSX2+ with turbo (also runs MSX1 and MSX2 programs). No turbo R.
@@ -29,13 +29,18 @@ An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.
 - 0.4, video_msx.v alone with a V9958-shaped picture: 720p locks (786 lines, one line a frame 30 clocks short in the blanking, the frame 16.6512 ms as the MSX's), 480p (524 lines), 576p and 720p at 50 Hz with 313 lines; the picture with and without the border, wide and 4:3, is where it should be.
 - 0.4, the whole core with the real firmware and an SD card (FAT32 image, the card on SPI with its CRCs): the firmware finds the HB-F1XDJ's ROMs by their names, starts it at 10.74 MHz, puts the disk in; the MSX runs the disk's AUTOEXEC.BAS, writes a file and the .dsk on the card has it afterwards.  A 128 KB cartridge is found to be a Konami SCC and plays both tones.  Keys from the Next's keyboard come out as the right characters on the Japanese MSX.
 
+- 0.4 in Vivado 2026.2: timing met (worst slack +0.259 ns; the SRAM's two-clock paths: clk_sys to clk_mem 6.9 ns to spare, back 8.3 ns), 11,543 LUTs, 25 BRAM tiles, DRC clean.
+- 0.5, tape (rtl/msx_tape.sv, whole core with the firmware): RUN"CAS:" typed on the Next's keyboard finds and loads an ASCII BASIC program from a .cas at 10.74 MHz and runs it.
+- 0.5, hard disk (rtl/msx_ide.sv): Nextor 2.1.2's Sunrise IDE kernel (downloaded for the test only, not kept in the repository) finds the drive, starts from a 20 MB .vhd's FAT16 partition, runs its AUTOEXEC.BAS, writes and reads a file.
+- 0.5, the menus: the firmware built for a PC (sim/menu) with an SD card image: every page drawn as text and walked through (file lists, a cartridge, hard disk, tape, rewinding, taking out, the Machine page, a blank disk made and read by mtools).
+
 ## Learnt from the real ROMs (0.2)
 - An MSX2+'s logo is in its Kanji driver ROM, which must be in the sub ROM's slot, pages 1 and 2 (3-0 here). Without it the machine restarts for ever.
 - Port F4 (started before) reads inverted on some machines. The main ROM shows which: IN A,(F4) is followed by CPL (DB F4 2F: inverted, C-BIOS) or not (DB F4 00: the HB-F1XDJ). The firmware must look and set f4_inv.
 
 ## Not checked
-- On a Next: nothing yet.  Vivado's timing (the SRAM's two clocks have multicycle constraints in the .xdc that no build has tried).
-- ASCII and Konami (no SCC) mappers with a real game, battery RAM saves, MSX-MUSIC with a game, the Kanji font, 50 Hz games, drive B, 360K disks, changing disks while running, the National disk registers, the mouse, PS/2 keys, the menu's pages on the screen (the firmware's menu code is NEXTGX4000's, with new pages).
+- On a Next: nothing yet.
+- ASCII and Konami (no SCC) mappers with a real game, battery RAM saves, MSX-MUSIC with a game, the Kanji font, 50 Hz games, drive B, 360K disks, changing disks while running, the National disk registers, the mouse, PS/2 keys, the Next's clock (I2C), binary and tokenised tapes, tapes with their own loaders, hard disks over 20 MB and Nextor's own DOS.
 
 ## Size (Yosys, before Vivado; Vivado has come out about 10% lower on past cores)
 | Part | LUTs |
@@ -56,9 +61,16 @@ sdcard/machines/msx/core.nxi: Tyke's photo of his Sony HB-F1, approved 23 Dec. C
 - video_msx.v: NEXTGX4000's, 583 high-resolution pixels a line into a 4 x 1024 line buffer; no frame buffer (the SRAM is all the MSX's).
 - Firmware: system ROM sets are folders in /msx/system, files told apart by their names; cartridges' mappers guessed as openMSX does; disks a sector at a time for wd1793.
 
+## 0.5's additions
+- Items from the firmware to the core go through host register 0x20 (ten bits and a strobe): tape bytes and pilots, the time's bytes, the tape's control.
+- Tape: the firmware reads the .cas and queues items; msx_tape.sv plays them on the CPU's clock (so a faster processor loads faster, and pause holds the tape) while the motor is on; if the queue runs dry the CPU is held, so nothing is lost.
+- Hard disk: msx_ide.sv is a Sunrise IDE interface in slot 2 (cart 2's mapper 10), its ROM (the user's Nextor kernel, from /msx/system) in cartridge 2's place; the firmware serves sectors of the .vhd (disk drives 2 and 3 of host_soc's block interface).  FatFs's fast seek is on for it.
+- The clock: fw/rtc.c reads the Next's DS1307 (I2C pins V10, V11, as NEXTMacPlus) and the MSX's RP5C01 takes the time at a cold start.
+- The firmware is 72 KB (18 block RAMs).  sim/menu builds it for a PC to try the menus.
+
 ## Next steps
-1. Tyke builds 0.4 and tries it: picture, sound, keyboard, a cartridge, a disk.
-2. Tapes (.cas), the paddle, the real-time clock from the Next's, a blank disk from the menu, battery RAM mappers found without being told.
+1. Tyke tries 0.4 / 0.5 on the Next.
+2. The paddle; a tape counter; tokenised and binary tape tests with real files.
 3. Save states, last: the V9958, IKAOPLL and T80 all need their insides read and written.
 
 ## To settle with Tyke

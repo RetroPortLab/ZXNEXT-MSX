@@ -62,6 +62,7 @@ int main(int argc,char**argv){
 		uint32_t cfg=t->d_cfg, post=t->d_post;
 		if((cfg^pcfg)&0x000C0001){ printf("[%.3f s] core_cfg %08x (run %d cold %d) cfg9 %05x mask1 %02x mask2 %02x, SD blocks read %ld written %ld\n",clk/21525000.0,cfg,cfg&1,cfg>>19&1,(unsigned)t->d_cfg9,(unsigned)(t->d_cfg8>>24),(unsigned)(t->d_cfg5>>24),sd_rd,sd_wr); fflush(stdout); pcfg=cfg; if((cfg&1)&&runclk<0)runclk=clk; }
 		if(post!=ppost && post<0x80){ printf("[%.3f s] POST %02x\n",clk/21525000.0,post); fflush(stdout); } ppost=post;
+		if(runclk<0 && clk%10762500==0){ printf("[%.1f s] waiting: SD blocks read %ld written %ld, card lba %u\n",clk/21525000.0,sd_rd,sd_wr,card.lba); fflush(stdout); }
 		if(t->d_trap){ printf("control CPU trapped at %.3f s\n",clk/21525000.0); break; }
 		if(t->vs&&!pv){
 			if(runclk>=0){ if(fr%every==0||fr==frames-1){char n[200];sprintf(n,"%s_%04d.ppm",out,fr);FILE*f=fopen(n,"wb");fprintf(f,"P6\n700 330\n255\n");fwrite(im.data(),1,im.size(),f);fclose(f);} fr++; }
