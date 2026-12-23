@@ -6,11 +6,12 @@
 //
 // SRAM, in bytes:
 //   000000 video RAM 128K   020000 main ROM 32K    028000 logo 16K  02C000 MSX-MUSIC 16K
-//   030000 sub ROM 32K      038000 disk ROM 16K    03C000 cartridge 1's SRAM 8K, 03E000 cartridge 2's
+//   030000 sub ROM 16K, 034000 Kanji driver 32K    03C000 disk ROM 16K
 //   040000 Kanji ROM 256K   080000 RAM 512K        100000 cartridge 1, 2 MB   300000 cartridge 2, 1 MB
+//   (its last 16K: 3FC000 cartridge 1's SRAM 8K, 3FE000 cartridge 2's)
 //
-// Slots: 0 main ROM and logo; 1, 2 the cartridges; 3-0 sub ROM, 3-1
-// MSX-MUSIC, 3-2 RAM, 3-3 disk.
+// Slots: 0 main ROM and logo; 1, 2 the cartridges; 3-0 sub ROM and
+// Kanji driver (an MSX2+'s logo is in it), 3-1 MSX-MUSIC, 3-2 RAM, 3-3 disk.
 module msx2p
 (
 	input             clk,            // 21.477 MHz
@@ -23,7 +24,8 @@ module msx2p
 	input       [1:0] speed,          // 0 3.58, 1 5.37, 2 7.16, 3 10.74 MHz
 	input             force_hz,       // use hz50 whatever the program asks for
 	input             hz50,
-	input       [3:0] rom_on,         // {disk, MSX-MUSIC, sub, logo} ROM is loaded
+	input       [4:0] rom_on,         // {Kanji driver, disk, MSX-MUSIC, sub, logo} ROM is loaded
+	input             f4_inv,         // port F4 reads inverted: as the main ROM expects (IN A,(F4) / CPL there, or / NOP)
 	input             kanji_on,
 	input       [4:0] ram_mask,       // the mapper's last 16 KB segment
 	input       [3:0] c1_kind, c2_kind,
@@ -171,12 +173,12 @@ always @* begin
 		if (!A[15])             begin mem_a = 22'h020000 | {7'd0, A[14:0]}; hit = 1; end
 		else if (!A[14])        begin mem_a = 22'h028000 | {8'd0, A[13:0]}; hit = rom_on[0]; end
 	end
-	else if (s1)                begin mem_a = c1_sram ? 22'h03C000 | {9'd0, A[12:0]} : 22'h100000 + {1'b0, c1_a}; hit = c1_hit | c1_sram; can_wr = c1_sram | (c1_hit & c1_ram); end
-	else if (s2)                begin mem_a = c2_sram ? 22'h03E000 | {9'd0, A[12:0]} : {2'b11, c2_a[19:0]}; hit = c2_hit | c2_sram; can_wr = c2_sram | (c2_hit & c2_ram); end
-	else if (s30)               begin mem_a = 22'h030000 | {7'd0, A[14:0]}; hit = rom_on[1] & ~A[15]; end
+	else if (s1)                begin mem_a = c1_sram ? 22'h3FC000 | {9'd0, A[12:0]} : 22'h100000 + {1'b0, c1_a}; hit = c1_hit | c1_sram; can_wr = c1_sram | (c1_hit & c1_ram); end
+	else if (s2)                begin mem_a = c2_sram ? 22'h3FE000 | {9'd0, A[12:0]} : {2'b11, c2_a[19:0]}; hit = c2_hit | c2_sram; can_wr = c2_sram | (c2_hit & c2_ram); end
+	else if (s30)               begin mem_a = 22'h030000 | {6'd0, A[15:0]}; hit = A[15:14] == 0 ? rom_on[1] : A[15:14] != 2'd3 && rom_on[4]; end
 	else if (s31)               begin mem_a = 22'h02C000 | {8'd0, A[13:0]}; hit = rom_on[2] & A[15:14] == 2'd1; end
 	else if (s32)               begin mem_a = {3'b001, cseg, A[13:0]}; hit = 1; can_wr = 1; end
-	else if (s33)               begin mem_a = 22'h038000 | {8'd0, A[13:0]}; hit = rom_on[3] & (A[15:14] == 2'd1); end
+	else if (s33)               begin mem_a = 22'h03C000 | {8'd0, A[13:0]}; hit = rom_on[3] & (A[15:14] == 2'd1); end
 end
 assign mem_d  = D;
 assign mem_we = mwr & hit & can_wr & ~ffff;
@@ -296,7 +298,7 @@ always @(posedge clk)
 		cs_rtc: din <= rtc_q;
 		cs_kan: din <= kanji_on && A[0] ? mem_q : 8'hFF;
 		cs_map: din <= {3'b111, seg[A[1:0]]};
-		cs_f4:  din <= ~f4;                 // (an MSX2+ reads it inverted)
+		cs_f4:  din <= f4 ^ {8{f4_inv}};
 		default: din <= 8'hFF;
 	endcase
 	else if (ffff)            din <= ~subr;

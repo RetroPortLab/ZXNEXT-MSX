@@ -1,5 +1,5 @@
 module tb_top(input clk, input reset, input cold,
-	input [1:0] speed, input [3:0] rom_on, input [3:0] k1,k2, input [7:0] m1,m2, input [1:0] bs1,bs2, input force_hz,hz50, input kanji_on,
+	input [1:0] speed, input [4:0] rom_on, input f4_inv, input [3:0] k1,k2, input [7:0] m1,m2, input [1:0] bs1,bs2, input force_hz,hz50, input kanji_on,
 	input [7:0] kb_col, output [3:0] kb_row, input [5:0] joy1,
 	output [5:0] r,g,b, output hs,vs,hblank,vblank,de,dhclk,dlclk, output [15:0] dbg_a, output dbg_m1,
 	output [15:0] audio, output [15:0] opll, output [15:0] scc);
@@ -14,7 +14,7 @@ always @(posedge clk) begin
 end
 wire [9:0] p1,p2; wire signed [14:0] s1,s2; wire signed [15:0] op;
 assign audio = {6'd0,p1}; assign opll = op; assign scc = {s1[14],s1};
-msx2p m(.clk(clk),.reset(reset),.cold(cold),.pause(1'b0),.ce_3m58(),.speed(speed),.force_hz(force_hz),.hz50(hz50),.rom_on(rom_on),.kanji_on(kanji_on),.ram_mask(5'd31),
+msx2p m(.clk(clk),.reset(reset),.cold(cold),.pause(1'b0),.ce_3m58(),.speed(speed),.force_hz(force_hz),.hz50(hz50),.rom_on(rom_on),.f4_inv(f4_inv),.kanji_on(kanji_on),.ram_mask(5'd31),
 	.c1_kind(k1),.c2_kind(k2),.c1_mask(m1),.c2_mask(m2),.c1_base(bs1),.c2_base(bs2),.opll_on(1'b1),.psg2_on(1'b1),.border(1'b1),.disk_style(1'b0),
 	.mem_a(ma),.mem_d(md),.mem_we(mwe),.mem_q(mq),.vram_a(va),.vram_d(vd),.vram_we(vwe),.vram_q(vq),
 	.kb_row(kb_row),.kb_col(kb_col),.joy1(joy1),.joy2(6'h3F),.joy_strobe(),.tape_in(1'b0),.motor_on(),.caps(),.kana(),.key_click(),
@@ -26,8 +26,8 @@ integer cyc=0; always @(posedge clk) cyc<=cyc+1;
 always @(posedge clk) if (vs&&!vsq&&(fr==100||fr==120)) $display("REGS f%0d G1%b G2%b G3%b G4%b G5%b G6%b G7%b r2 %h r4 %h yjk %b yae %b sp %b",fr,m.vdp.VDPMODEGRAPHIC1,m.vdp.VDPMODEGRAPHIC2,m.vdp.VDPMODEGRAPHIC3,m.vdp.VDPMODEGRAPHIC4,m.vdp.VDPMODEGRAPHIC5,m.vdp.VDPMODEGRAPHIC6,m.vdp.VDPMODEGRAPHIC7,m.vdp.REG_R2_PT_NAM_ADDR,m.vdp.REG_R4_PT_GEN_ADDR,m.vdp.REG_R25_YJK,m.vdp.REG_R25_YAE,m.vdp.REG_R8_SP_OFF);
 reg [8*20:1] dn; always @(posedge clk) if (vs&&!vsq&&fr==120) $writememh("vram120.hex",sram,0,131071);
 integer io98=0; always @(posedge clk) if (m.iow&&m.A[7:0]==8'h98) io98<=io98+1; always @(posedge clk) if (vs&&!vsq&&fr<140&&fr%10==0) $display("IO98 f%0d %0d",fr,io98);
-integer n=0, nw=0; initial if (!$value$plusargs("trace=%d",n)) n=0;
-reg m1p=0; always @(posedge clk) begin m1p <= dbg_m1; if (n>0 && !reset) begin
+integer n=0, nw=0, tf=0; initial if (!$value$plusargs("from=%d",tf)) tf=0; initial if (!$value$plusargs("trace=%d",n)) n=0;
+reg m1p=0; always @(posedge clk) begin m1p <= dbg_m1; if (n>0 && !reset && fr>=tf) begin
  if (m.iow) begin $display("OUT %02x %02x",m.A[7:0],m.D); n<=n-1; end
  else if (m.mwr && m.ffff) begin $display("SUB %02x pri %d",m.D,m.pri); n<=n-1; end
  else if (m.mwr && m.A>=16'hC000 && nw<60) begin nw<=nw+1; $display("MW %04x %02x we%b s%0d-%0d ma %06x hit%b can%b",m.A,m.D,m.mem_we,m.pri,m.sec,m.mem_a,m.hit,m.can_wr); end

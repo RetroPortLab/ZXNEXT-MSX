@@ -1,6 +1,6 @@
 # NEXTMSX: plan and state (23 Dec 2026)
 
-An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.1 is in progress: the machine runs in simulation; it isn't joined to the Next yet, so there is nothing to build.**
+An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.2 is in progress: the machine runs in simulation; it isn't joined to the Next yet, so there is nothing to build.**
 
 ## Tyke's choices (23 Dec 2026)
 - MSX2+ with turbo (also runs MSX1 and MSX2 programs). No turbo R.
@@ -20,8 +20,14 @@ An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.
 - MiSTer's vdptest: the V9958 is recognised; the VR times read 277 / 780 against the model's 281 / 786 (not explained yet). Its sprite collision page matches the model.
 - MiSTer's joytest at 3.58, 5.37, 7.16 and 10.74 MHz.
 
+- 0.2, Tyke's own Sony ROMs: the HB-F1 and HB-F1 II start to BASIC 2.0 and the HB-F1XDJ (MSX2+) to BASIC 3.0, with their logos; typing in BASIC works (HB-F1XDJ).
+
+## Learnt from the real ROMs (0.2)
+- An MSX2+'s logo is in its Kanji driver ROM, which must be in the sub ROM's slot, pages 1 and 2 (3-0 here). Without it the machine restarts for ever.
+- Port F4 (started before) reads inverted on some machines. The main ROM shows which: IN A,(F4) is followed by CPL (DB F4 2F: inverted, C-BIOS) or not (DB F4 00: the HB-F1XDJ). The firmware must look and set f4_inv.
+
 ## Not checked
-- Mapped cartridges, SCC, MSX-MUSIC and PSG sound, SRAM saves, Kanji ROM, 50 Hz, real system ROMs, any commercial game.
+- Mapped cartridges, SCC, MSX-MUSIC and PSG sound, SRAM saves, Kanji ROM, 50 Hz, disks, any commercial game.
 
 ## Size (Yosys, before Vivado; Vivado has come out about 10% lower on past cores)
 | Part | LUTs |
@@ -52,4 +58,4 @@ sdcard/machines/msx/core.nxi: Tyke's photo of his Sony HB-F1, approved 23 Dec. C
 
 ## To settle with Tyke
 - The ESE-VDP's licence forbids selling it or using it in a commercial product without permission. A free download is fine; the core shouldn't be sold or kept for paying supporters.
-- His system ROMs: from his Sony HB-F1 (MSX2), saved to tape with tools/saverom.bas (not tried on a real machine yet).
+- His system ROMs are in local_sd/msx/system (never in git or a release): HB-F1, HB-F1 II, HB-F1XDJ. The HB-F1XDJ's disk ROM isn't among them; disks need one.

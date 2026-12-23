@@ -11,7 +11,7 @@ static long load(const char*k,uint32_t a){ if(!kv.count(k))return 0; FILE*f=fope
 int main(int c,char**v){ Verilated::commandArgs(c,v); t=new Vtb_top; const char*out=v[1]; int frames=atoi(v[2]),every=atoi(v[3]);
 	struct K{int f,row,bit,h;}; std::vector<K> ks;
 	for(int i=4;i<c;i++){ if(v[i][0]=='+')continue; if(v[i][0]=='@'){K k;sscanf(v[i]+1,"%d:%d.%d+%d",&k.f,&k.row,&k.bit,&k.h);ks.push_back(k);} else {char*e=strchr(v[i],'=');kv[std::string(v[i],e-v[i])]=e+1;} }
-	t->clk=0;t->eval(); int on=0; load("main",0x20000); if(load("logo",0x28000))on|=1; if(load("sub",0x30000))on|=2; if(load("music",0x2C000))on|=4; if(load("disk",0x38000))on|=8; long s1=load("c1",0x100000),s2=load("c2",0x300000);
+	t->clk=0;t->eval(); int on=0; load("main",0x20000); if(load("logo",0x28000))on|=1; if(load("sub",0x30000))on|=2; if(load("music",0x2C000))on|=4; if(load("disk",0x3C000))on|=8; if(load("kdrv",0x34000))on|=16; {auto*m=&t->rootp->tb_top__DOT__sram[0x20000]; for(int i=0;i<0x7FFD;i++) if(m[i]==0xDB&&m[i+1]==0xF4&&m[i+2]==0x2F) t->f4_inv=1;} long s1=load("c1",0x100000),s2=load("c2",0x300000);
 	auto N=[&](const char*k,int d){return kv.count(k)?(int)strtol(kv[k].c_str(),0,0):d;};
 	int b=0; auto mask=[](long s){int m=1;while(m*8192<s)m*=2;return m-1;};
 	t->rom_on=on; t->k1=N("k1",s1?1:0); t->m1=N("m1",mask(s1)); t->bs1=N("b1",1); t->k2=N("k2",s2?1:0); t->m2=N("m2",mask(s2)); t->bs2=N("b2",1); t->speed=N("speed",0); t->force_hz=N("hz",0)!=0; t->hz50=N("hz",0)==50; t->joy1=0x3F;t->kb_col=0xFF;
