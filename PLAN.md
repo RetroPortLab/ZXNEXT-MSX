@@ -39,6 +39,9 @@ An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.
 
 One SCC rewritten to do both chips' ten channels in turn should save about 2,500, for about 15,500 (75%). Do that first: it makes the room for save states. Block RAM: the machine needs 4.5 tiles, the shell about 18, of 50.
 
+## Cores-screen picture
+sdcard/machines/msx/core.nxi: Tyke's photo of his Sony HB-F1, approved 23 Dec. Credit it to Tyke in the README.
+
 ## Next steps
 1. The two SCCs as one shared, time-sliced unit.
 2. The Next's shell from NEXTGX4000 / NEXTVectrex: clocks (21.477 and 85.9 MHz in phase, 27 and 74.25 MHz), the SRAM sequencer, video (512 pixels wide, 424 lines interlaced, borders, 720p and 480p, 15 kHz RGB, picture position), sound mixer, keyboard matrix, pads.
@@ -49,5 +52,4 @@ One SCC rewritten to do both chips' ten channels in turn should save about 2,500
 
 ## To settle with Tyke
 - The ESE-VDP's licence forbids selling it or using it in a commercial product without permission. A free download is fine; the core shouldn't be sold or kept for paying supporters.
-- A photo of an MSX2+ for core.nxi: he is sending one.
-- His system ROMs: he is sending them.
+- His system ROMs: from his Sony HB-F1 (MSX2), saved to tape with tools/saverom.bas (not tried on a real machine yet).
