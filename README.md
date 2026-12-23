@@ -2,35 +2,6 @@
 
 An MSX2+ for the ZX Spectrum Next (KS3, board Issue 5): a core by Tyke (Retro Port Lab).
 
-## What's new
-
-**0.8**
-- A new install starts with nothing loaded: "At start" on the Machine page is now "nothing in" until you change it.
-
-**0.7**
-- HDMI: the picture's lines are now all exactly the same length. Some monitors showed the menu and then lost the signal ("no HDMI") as soon as the MSX started.
-
-**0.6**
-- The mouse can be Arkanoid's paddle (for Arkanoid and Arkanoid II).
-
-**0.5**
-- Tapes (.cas). They load faster with a faster processor setting.
-- A hard disk (.vhd), with Nextor's Sunrise IDE ROM (see below).
-- The MSX's clock is set from the Next's.
-- A new blank disk can be made from the menu.
-- Battery memory in ASCII-mapper games is found automatically.
-
-**0.4** (first build)
-- An MSX2+ with a V9958, 512 KB of RAM, PSG, MSX-MUSIC (FM), two cartridge slots and two disk drives.
-- Runs from your own system ROMs, or the free C-BIOS. No ROMs come with the core.
-- Cartridges (.rom), with the mapper found automatically, and Konami SCC sound in either slot.
-- Disks (.dsk, 720 KB and 360 KB), read and written.
-- Processor speeds from 3.58 MHz to 10.74 MHz (turbo).
-- 720p, 480p and 576p on HDMI, VGA and 15 kHz RGB; the picture can be moved.
-- Mega Drive pads or Atari sticks, the Next's keyboard, a PS/2 keyboard and mouse.
-
-Not in this build yet: save states.
-
 ## Installing
 
 1. Copy the `machines` and `msx` folders to the root of your Next's SD card.
