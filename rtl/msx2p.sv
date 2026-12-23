@@ -39,6 +39,7 @@ module msx2p
 	output      [7:0] mem_d,
 	output            mem_we,
 	input       [7:0] mem_q,
+	output            mem_act,        // the CPU has an access open (memory or I/O)
 	output     [15:0] vram_a,
 	output      [7:0] vram_d,
 	output      [1:0] vram_we,
@@ -126,6 +127,7 @@ reg  act_q = 0;
 always @(posedge clk) act_q <= act;
 wire req  = act & ~act_q;                         // one clock, at an access's start
 wire mwr  = req & mem & ~wr_n;
+assign mem_act = act;
 wire iow  = req & io & ~wr_n;
 wire ior  = req & io & ~rd_n;
 

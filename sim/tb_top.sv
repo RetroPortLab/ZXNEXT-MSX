@@ -17,7 +17,7 @@ wire [9:0] p1,p2; wire signed [14:0] s1,s2; wire signed [15:0] op;
 assign audio = {6'd0,p1}; assign opll = op; assign scc = {s1[14],s1};
 msx2p m(.clk(clk),.reset(reset),.cold(cold),.pause(1'b0),.ce_3m58(),.speed(speed),.force_hz(force_hz),.hz50(hz50),.rom_on(rom_on),.f4_inv(f4_inv),.kanji_on(kanji_on),.ram_mask(5'd31),
 	.c1_kind(k1),.c2_kind(k2),.c1_mask(m1),.c2_mask(m2),.c1_base(bs1),.c2_base(bs2),.opll_on(1'b1),.psg2_on(1'b1),.border(1'b1),.disk_style(disk_style),
-	.mem_a(ma),.mem_d(md),.mem_we(mwe),.mem_q(mq),.vram_a(va),.vram_d(vd),.vram_we(vwe),.vram_q(vq),
+	.mem_a(ma),.mem_d(md),.mem_we(mwe),.mem_q(mq),.mem_act(),.vram_a(va),.vram_d(vd),.vram_we(vwe),.vram_q(vq),
 	.kb_row(kb_row),.kb_col(kb_col),.joy1(joy1),.joy2(6'h3F),.joy_strobe(),.tape_in(1'b0),.motor_on(),.caps(),.kana(),.key_click(),
 	.disk_in(disk_in),.disk_wp(2'b00),.disk_new(2'b00),.disk_drive(disk_drive),.disk_busy(),.sd_lba(sd_lba),.sd_rd(sd_rd),.sd_wr(sd_wr),.sd_ack(sd_ack),.sd_res(sd_res),.sd_buff_addr(sba),.sd_buff_dout(sbd),.sd_buff_din(sbq),.sd_buff_wr(sbw),.rtc(65'd0),.r(r),.g(g),.b(b),.hs(hs),.vs(vs),.hblank(hblank),.vblank(vblank),.de(de),.dhclk(dhclk),.dlclk(dlclk),
 	.interlace(),.field(),.snd_psg1(p1),.snd_psg2(p2),.snd_opll(op),.snd_scc1(s1),.snd_scc2(s2),.dbg_a(dbg_a),.dbg_m1(dbg_m1));
@@ -34,4 +34,11 @@ reg m1p=0; always @(posedge clk) begin m1p <= dbg_m1; if (n>0 && !reset && fr>=t
  else if (m.mwr && m.A>=16'hC000 && nw<60) begin nw<=nw+1; $display("MW %04x %02x we%b s%0d-%0d ma %06x hit%b can%b",m.A,m.D,m.mem_we,m.pri,m.sec,m.mem_a,m.hit,m.can_wr); end
  else if (dbg_m1 && !m1p) begin $display("M1 %04x s%0d-%0d t%0d",dbg_a,m.pri,m.sec,cyc); n<=n-1; end
  else if (m.en_p && m.mreq_n==0 && m.m1_n==0 && m.rfsh_n && m.rd_n==0) $display("  din %02x hit %d q %02x",m.din,m.hit,mq); end end
+integer hc=0, hmax=0, hmin=9999, vl=0, dc=0, dmax=0, hsp=0, hspos=0, lc=0, lmax=0; reg hbq=0, hsq=0;
+always @(posedge clk) begin hbq<=hblank; hsq<=hs; lc<=lc+1;
+ if(!hblank) hc<=hc+1; if(de) dc<=dc+1;
+ if(hs&&!hsq) begin lmax<=lc; lc<=0; end
+ if(!hblank&&hbq) hspos<=lc;
+ if(hblank&&!hbq) begin if(!vblank) begin vl<=vl+1; if(hc>hmax) hmax<=hc; if(hc<hmin) hmin<=hc; if(dc>dmax) dmax<=dc; end hc<=0; dc<=0; end
+ if(vs&&!vsq) begin if(fr%10==5) $display("GEO f%0d hbl-low clocks %0d..%0d de %0d lines %0d line %0d clocks, picture starts %0d after hs", fr,hmin,hmax,dmax,vl,lmax,hspos); vl<=0; hmax<=0; hmin<=9999; dmax<=0; end end
 endmodule
