@@ -1,0 +1,20 @@
+vivado/build/
+release/
+fw/build/
+local_sd/
+_to_delete/
+sim/obj/
+sim/out/
+sim/t80_v.v
+sim/ym_sim.sv
+sim/*.hex
+sim/*.err
+.Xil/
+*.jou
+*.log
+# system ROMs, games, disks and tapes: never in the repository
+*.rom
+*.dsk
+*.cas
+*.mx1
+*.mx2
