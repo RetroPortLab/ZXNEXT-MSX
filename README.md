@@ -1,10 +1,13 @@
-# NEXTMSX 0.7
+# NEXTMSX 0.8
 
 An MSX2+ for the ZX Spectrum Next (KS3, board Issue 5): a core by Tyke (Retro Port Lab).
 
 **This is an early test build.** It has been checked in simulation only, not yet on a Next.
 
 ## What's new
+
+**0.8**
+- A new install starts with nothing loaded: "At start" on the Machine page is now "nothing in" until you change it.
 
 **0.7**
 - HDMI: the picture's lines are now all exactly the same length. Some monitors showed the menu and then lost the signal ("no HDMI") as soon as the MSX started.

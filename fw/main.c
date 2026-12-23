@@ -66,7 +66,7 @@ static uint8_t vga_mode;         // VGA connector: 0 as the Next is set up, 1 31
 static int8_t  next_rgb = -1;    // the Next's config.ini: 1 scandoubler=0 (RGB), 0 VGA, -1 not found
 static uint8_t lowpass;          // 0 off, 1 light, 2 strong
 static uint8_t hdmi_audio = 1;
-static uint8_t autoload = 1;     // start with the cartridges and disks that were in
+static uint8_t autoload = 0;     // (0.8: off on a new install) start with the cartridges and disks that were in
 
 static int running;              // the MSX is started
 static char status_msg[34];

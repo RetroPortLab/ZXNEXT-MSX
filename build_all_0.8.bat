@@ -7,7 +7,7 @@ rem makes \msx and \msx\system for the ROMs, cartridges and disks.  If
 rem local_sd\msx is there (your own ROMs: never in a release or on GitHub),
 rem what the card hasn't got of it is copied too.
 rem The version is in VERSION (one line); this file is named for it
-rem (build_all_0.7.bat now) and is renamed with every one.
+rem (build_all_0.8.bat now) and is renamed with every one.
 rem It also makes the release: release\ZXNEXT-MSX v<version>\ (the files
 rem as they go on the SD card) and release\ZXNEXT-MSX v<version>.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
