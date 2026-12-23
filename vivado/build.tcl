@@ -37,7 +37,7 @@ if {$newtxt ne $cfgtxt} {
 	set fh [open $cfgfile w]; fconfigure $fh -translation binary; puts -nonewline $fh $newtxt; close $fh
 }
 
-# ---- sources: MiSTer's Amstrad CPC parts (rtl/: GPL) and NEXTMSX's ASIC
+# ---- sources: the MSX (rtl/) and the shell (next/)
 set rtl $root/rtl
 read_vhdl [list $rtl/T80/T80_Pack.vhd $rtl/T80/T80_ALU.vhd $rtl/T80/T80_MCode.vhd $rtl/T80/T80_Reg.vhd $rtl/T80/T80.vhd $rtl/T80/T80pa.vhd]
 read_verilog -sv [concat [list $rtl/vdp/vdp_package.sv] [lsearch -all -inline -not [lsort [glob $rtl/vdp/*.sv]] *vdp_package.sv]]
@@ -54,7 +54,7 @@ read_verilog [list \
 	$root/next/picorv32.v \
 	$root/next/osd.v ]
 read_verilog -sv [glob $root/next/hdmi/*.sv]
-# the firmware: 14 block RAMs of 1K words, fw_a.hex ... (the newer of a
+# the firmware: 16 block RAMs of 1K words, fw_a.hex ... (the newer of a
 # local fw/build and the committed fw/hex copy)
 set fwdir $root/fw/hex
 if {[file exists $root/fw/build/fw_a.hex] && [file mtime $root/fw/build/fw_a.hex] > [file mtime $fwdir/fw_a.hex]} {
