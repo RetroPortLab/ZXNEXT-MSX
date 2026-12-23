@@ -5,6 +5,7 @@ An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.
 ## Tyke's choices (23 Dec 2026)
 - MSX2+ with turbo (also runs MSX1 and MSX2 programs). No turbo R.
 - Cartridges (.rom, mapper found automatically), disks (.dsk, two drives, writable), tapes (.cas), his own system ROMs as well as the free C-BIOS.
+- No ROMs at all in the release, C-BIOS included (23 Dec): the README says where to get C-BIOS.
 - PSG, Konami SCC, MSX-MUSIC, a second SCC or PSG.
 - Menu: 50/60 Hz, mouse and paddle, keyboard layouts, save states, plus the standard set.
 
@@ -47,7 +48,6 @@ One SCC rewritten to do both chips' ten channels in turn should save about 2,500
 6. Save states, last: the V9958, IKAOPLL and T80 all need their insides read and written.
 
 ## To settle with Tyke
-- C-BIOS is free to share. Should it go in the release zip, so the core starts without any ROMs, or stay out like every other ROM?
 - The ESE-VDP's licence forbids selling it or using it in a commercial product without permission. A free download is fine; the core shouldn't be sold or kept for paying supporters.
-- A photo of an MSX2+ for core.nxi.
-- His system ROMs: which machine, and where they are.
+- A photo of an MSX2+ for core.nxi: he is sending one.
+- His system ROMs: he is sending them.
