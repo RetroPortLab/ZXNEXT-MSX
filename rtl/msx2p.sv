@@ -53,12 +53,17 @@ module msx2p
 	output            motor_on, caps, kana,
 	output            key_click,
 
-	// the disk controller is outside
-	output            fdc_sel,        // its registers are addressed
-	output      [2:0] fdc_a,
-	output            io_rd, io_wr,   // one clock, at the access's start
-	input       [7:0] fdc_q,
-	output      [7:0] dout,
+	// disks: the firmware brings and takes the sectors (msx_fdc.sv)
+	input       [1:0] disk_in, disk_wp, disk_new,
+	output            disk_drive, disk_busy,
+	output     [31:0] sd_lba,
+	output            sd_rd, sd_wr,
+	input             sd_ack,
+	input      [31:0] sd_res,
+	input       [8:0] sd_buff_addr,
+	input       [7:0] sd_buff_dout,
+	output      [7:0] sd_buff_din,
+	input             sd_buff_wr,
 
 	// RTC
 	input      [64:0] rtc,
@@ -112,7 +117,6 @@ T80pa cpu (
 	.RESET_n(~reset), .CLK(clk), .CEN_p(en_p), .CEN_n(en_n), .WAIT_n(~m1_wait), .INT_n(vdp_int_n), .NMI_n(1'b1), .BUSRQ_n(1'b1),
 	.M1_n(m1_n), .MREQ_n(mreq_n), .IORQ_n(iorq_n), .RD_n(rd_n), .WR_n(wr_n), .RFSH_n(rfsh_n), .HALT_n(), .BUSAK_n(),
 	.OUT0(1'b0), .A(A), .DI(din), .DO(D), .R800_mode(1'b0), .REG(), .DIRSet(1'b0), .DIR(212'd0));
-assign dout = D;
 assign dbg_a = A; assign dbg_m1 = ~m1_n & ~mreq_n;
 
 wire io   = ~iorq_n & m1_n & mreq_n;       // (T80's first fetch after a reset has IORQ low too)
@@ -122,8 +126,6 @@ reg  act_q = 0;
 always @(posedge clk) act_q <= act;
 wire req  = act & ~act_q;                         // one clock, at an access's start
 wire mwr  = req & mem & ~wr_n;
-assign io_wr = req & ~wr_n;
-assign io_rd = req & ~rd_n;
 wire iow  = req & io & ~wr_n;
 wire ior  = req & io & ~rd_n;
 
@@ -161,8 +163,12 @@ msx_cart cart2 (.clk(clk), .reset(reset), .kind(c2_kind), .mask(c2_mask), .base(
 
 // the disk interface's registers, in the ROM's page
 wire fdc_r = disk_style ? A[13:3] == 11'h7FF : A[13:3] == 11'h7F7;
-assign fdc_sel = s33 & mem & rom_on[3] & (A[15] ^ A[14]) & fdc_r;
-assign fdc_a   = A[2:0];
+wire fdc_sel = s33 & mem & rom_on[3] & (A[15] ^ A[14]) & fdc_r;
+wire [7:0] fdc_q;
+msx_fdc fdc (.clk(clk), .reset(reset), .style(disk_style), .sel(fdc_sel), .rd(~rd_n), .wr(~wr_n), .req(req), .a(A[2:0]), .d(D), .q(fdc_q),
+	.disk_in(disk_in), .disk_wp(disk_wp), .disk_new(disk_new), .drive(disk_drive), .busy(disk_busy),
+	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack), .sd_res(sd_res),
+	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr));
 
 reg hit, can_wr;
 reg kanji_rd;

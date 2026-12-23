@@ -2,6 +2,7 @@ module tb_top(input clk, input reset, input cold,
 	input [1:0] speed, input [4:0] rom_on, input f4_inv, input [3:0] k1,k2, input [7:0] m1,m2, input [1:0] bs1,bs2, input force_hz,hz50, input kanji_on,
 	input [7:0] kb_col, output [3:0] kb_row, input [5:0] joy1,
 	output [5:0] r,g,b, output hs,vs,hblank,vblank,de,dhclk,dlclk, output [15:0] dbg_a, output dbg_m1,
+	input disk_style, input [1:0] disk_in, output disk_drive, output [31:0] sd_lba, output sd_rd, sd_wr, input sd_ack, input [31:0] sd_res, input [8:0] sba, input [7:0] sbd, output [7:0] sbq, input sbw,
 	output [15:0] audio, output [15:0] opll, output [15:0] scc);
 reg [7:0] sram [0:4194303] /*verilator public_flat_rw*/;
 wire [21:0] ma; wire [7:0] md; wire mwe; reg [7:0] mq;
@@ -15,10 +16,10 @@ end
 wire [9:0] p1,p2; wire signed [14:0] s1,s2; wire signed [15:0] op;
 assign audio = {6'd0,p1}; assign opll = op; assign scc = {s1[14],s1};
 msx2p m(.clk(clk),.reset(reset),.cold(cold),.pause(1'b0),.ce_3m58(),.speed(speed),.force_hz(force_hz),.hz50(hz50),.rom_on(rom_on),.f4_inv(f4_inv),.kanji_on(kanji_on),.ram_mask(5'd31),
-	.c1_kind(k1),.c2_kind(k2),.c1_mask(m1),.c2_mask(m2),.c1_base(bs1),.c2_base(bs2),.opll_on(1'b1),.psg2_on(1'b1),.border(1'b1),.disk_style(1'b0),
+	.c1_kind(k1),.c2_kind(k2),.c1_mask(m1),.c2_mask(m2),.c1_base(bs1),.c2_base(bs2),.opll_on(1'b1),.psg2_on(1'b1),.border(1'b1),.disk_style(disk_style),
 	.mem_a(ma),.mem_d(md),.mem_we(mwe),.mem_q(mq),.vram_a(va),.vram_d(vd),.vram_we(vwe),.vram_q(vq),
 	.kb_row(kb_row),.kb_col(kb_col),.joy1(joy1),.joy2(6'h3F),.joy_strobe(),.tape_in(1'b0),.motor_on(),.caps(),.kana(),.key_click(),
-	.fdc_sel(),.fdc_a(),.io_rd(),.io_wr(),.fdc_q(8'hFF),.dout(),.rtc(65'd0),.r(r),.g(g),.b(b),.hs(hs),.vs(vs),.hblank(hblank),.vblank(vblank),.de(de),.dhclk(dhclk),.dlclk(dlclk),
+	.disk_in(disk_in),.disk_wp(2'b00),.disk_new(2'b00),.disk_drive(disk_drive),.disk_busy(),.sd_lba(sd_lba),.sd_rd(sd_rd),.sd_wr(sd_wr),.sd_ack(sd_ack),.sd_res(sd_res),.sd_buff_addr(sba),.sd_buff_dout(sbd),.sd_buff_din(sbq),.sd_buff_wr(sbw),.rtc(65'd0),.r(r),.g(g),.b(b),.hs(hs),.vs(vs),.hblank(hblank),.vblank(vblank),.de(de),.dhclk(dhclk),.dlclk(dlclk),
 	.interlace(),.field(),.snd_psg1(p1),.snd_psg2(p2),.snd_opll(op),.snd_scc1(s1),.snd_scc2(s2),.dbg_a(dbg_a),.dbg_m1(dbg_m1));
 integer fr=0, vw=0, vr=0, nz=0, den=0; reg vsq=0; always @(posedge clk) begin vsq<=vs; if (m.cs_vdp&&m.req&&!m.wr_n&&m.A[0]) begin if(fr>2&&fr<400&&vw<4000) $display("VR %02x f%0d",m.D,fr); vw<=vw+1; end if(|{r,g,b}) nz<=nz+1; if(de) den<=den+1;
  if(vs&&!vsq) begin fr<=fr+1; if(fr%20==0) $display("F%0d vdpw %0d nz %0d de %0d disp %b mode g%b bwin %b pal7 %h", fr,vw,nz,den,m.vdp.REG_R1_DISP_ON,{m.vdp.VDPMODEGRAPHIC7,m.vdp.VDPMODEGRAPHIC4,m.vdp.VDPMODEGRAPHIC1,m.vdp.VDPMODETEXT1},m.vdp.BWINDOW,m.vdp.REG_R7_FRAME_COL); nz<=0; den<=0; end end

@@ -55,6 +55,7 @@ module wd1793
 
 	input        wp,          // write protect
 	input        side,
+	input        drive,       // (NEXTMSX) which of two drives: each has its own head position
 	input        ready,
 
 	// the control CPU
@@ -84,6 +85,8 @@ reg         buff_rd = 0;
 reg         rw_type = 0;                 // a sector command (else READ ADDRESS)
 reg   [7:0] ra_idx = 0;                  // READ ADDRESS: which of the track's IDs comes by next
 reg         blk_max = 0;                 // the sector is in two 512 byte blocks
+reg   [7:0] other_track = 0;             // the drive not selected
+reg         drive_q = 0;
 reg   [7:0] disk_track = 0;              // "real" heads position
 reg  [10:0] byte_addr = 0;
 wire        rde = rd & io_en;
@@ -233,7 +236,7 @@ always @(posedge clk_sys) begin
 		write_data <= 0;
 		multisector <= 0;
 		step_direction <= 0;
-		disk_track <= 0;
+		disk_track <= 0; other_track <= 0; drive_q <= 0;
 		wdreg_track <= 0;
 		wdreg_sector <= 0;
 		wdreg_data <= 0;
@@ -270,6 +273,10 @@ always @(posedge clk_sys) begin
 
 		//end of data writing
 		if(old_wr && !wre && (cur_addr == A_DATA)) write_data <=1;
+
+		if (drive_q != drive && state == STATE_IDLE) begin
+			drive_q <= drive; disk_track <= other_track; other_track <= disk_track;
+		end
 
 		case (state)
 			/* Idle state or buffer to host transfer */

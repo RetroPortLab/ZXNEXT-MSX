@@ -16,4 +16,4 @@ if len(d)==2:
 open('t80_v.v','w').write('\n'.join(l))
 P
 sed 's/wire \[7:0\] volTable\[64\]/localparam logic [7:0] volTable [0:63]/' $R/YM2149.sv > ym_sim.sv
-verilator --cc --exe --build -O3 --x-assign fast --x-initial fast -CFLAGS "-O3 -march=native" -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN --top-module tb_top -Mdir obj tb_top.sv $R/msx2p.sv $R/msx_cart.sv $R/vdp/vdp_package.sv $(ls $R/vdp/*.sv | grep -v package) $R/scc_wave.sv $R/rtc.sv $R/jt8255.v ym_sim.sv t80_v.v $(find $R/opll -name "*.v" | grep -v _tb) tb.cpp
+verilator --cc --exe --build -O3 --x-assign fast --x-initial fast -CFLAGS "-O3 -march=native" -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN --top-module tb_top -Mdir obj tb_top.sv $R/msx2p.sv $R/msx_cart.sv $R/msx_fdc.sv $R/wd1793.sv $R/vdp/vdp_package.sv $(ls $R/vdp/*.sv | grep -v package) $R/scc_wave.sv $R/rtc.sv $R/jt8255.v ym_sim.sv t80_v.v $(find $R/opll -name "*.v" | grep -v _tb) tb.cpp
