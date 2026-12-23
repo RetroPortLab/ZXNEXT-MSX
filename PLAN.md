@@ -57,7 +57,7 @@ Of the MSX: T80 1,440, V9958 2,300, MSX-MUSIC 800, the two PSGs 700, both SCCs 2
 sdcard/machines/msx/core.nxi: Tyke's photo of his Sony HB-F1, approved 23 Dec. Credit it to Tyke in the README.
 
 ## How it is put together (0.4)
-- clocks_msx.v: clk_sys 21.525 MHz (27 x 287 / 360: the VDP's 21.477 MHz 0.22 % fast, so an MSX line is two 480p or three 720p lines to 24 parts in a million); clk_mem 86.1 MHz, four times it, from a second PLL so that both are whole dividers of one VCO.
+- clocks_msx.v: clk_sys 21.52448 MHz (0.7: 27 x 114 / 143, so an MSX line is exactly two 480p or three 720p lines and no output line is short; to 0.6 it was 27 x 287 / 360, 24 parts in a million out, with one line 30 clocks short every frame: Tyke's monitor showed the menu, then lost HDMI once the MSX ran); clk_mem 86.1 MHz, four times it, from a second PLL so that both are whole dividers of one VCO.
 - msxnext_core.sv: NEXTGX4000's shell.  The SRAM sequencer is NEXTOric's: slot A the VDP's memory, slot B the CPU's, both with a block RAM's timing; the control CPU's host port takes slot B in clocks where the CPU has no access.
 - The keyboard is the firmware's (fw/msxkeys.c): the PC's and the Next's keys to the MSX's matrix, the symbol keys by the character printed on them (UK or US PC keyboard, international or Japanese MSX).
 - video_msx.v: NEXTGX4000's, 583 high-resolution pixels a line into a 4 x 1024 line buffer; no frame buffer (the SRAM is all the MSX's).

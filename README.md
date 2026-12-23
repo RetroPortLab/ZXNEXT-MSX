@@ -1,10 +1,13 @@
-# NEXTMSX 0.6
+# NEXTMSX 0.7
 
 An MSX2+ for the ZX Spectrum Next (KS3, board Issue 5): a core by Tyke (Retro Port Lab).
 
 **This is an early test build.** It has been checked in simulation only, not yet on a Next.
 
 ## What's new
+
+**0.7**
+- HDMI: the picture's lines are now all exactly the same length. Some monitors showed the menu and then lost the signal ("no HDMI") as soon as the MSX started.
 
 **0.6**
 - The mouse can be Arkanoid's paddle (for Arkanoid and Arkanoid II).

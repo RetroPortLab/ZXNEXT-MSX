@@ -304,15 +304,15 @@ reg [32:0] dv_q = 0;
 reg [32:0] dv_den = 0;
 reg [12:0] carry = 0;                 // remainder of the division, carried on
 reg [20:0] t_nom = 0;                 // v_tot x H_TOT (quasi-static)
-// (NEXTGX4000 0.6) the clocks' true ratios: clk_sys is 27 MHz x 287 / 360
-// (clocks_msx.v), so 720p's 74.25 MHz (27 x 11 / 4) is 990 / 287 of it and
-// 480p's 27 MHz 360 / 287.  0.5 and before used 4719 / 4096 and 429 / 1024
-// (a console line exactly 3 x 1573 or 2 x 858 output clocks), which is
-// 1.5 in 100,000 out: the frame drifted about 22 clocks a frame, so every
-// frame's lock moved h on an output line near the top of the picture, a
-// short line there that made the monitor's top lines flicker
-wire [12:0] NUM = m720 ? 13'd990 : 13'd360;
-wire [12:0] DEN = 13'd287;
+// The clocks' true ratios (NEXTGX4000 0.6's lesson).  (0.7) clk_sys is
+// 27 MHz x 114 / 143 (clocks_msx.v), so 720p's 74.25 MHz (27 x 11 / 4) is
+// 1573 / 456 of it and 480p's 27 MHz 143 / 114: an MSX line of 1368 clocks
+// is exactly 4719 or 1716 output clocks, adj is 0 for a frame of whole
+// lines and no output line is ever short.  (To 0.6 clk_sys was 27 x 287 /
+// 360 and these 990 / 287 and 360 / 287: 30 clocks a frame short, in one
+// line.)
+wire [12:0] NUM = m720 ? 13'd1573 : 13'd143;
+wire [12:0] DEN = m720 ? 13'd456 : 13'd114;
 wire [33:0] dv_try = {dv_rem[31:0], dv_num[32]} - {1'b0, dv_den};
 
 // output line 0 shows console picture line -top (top = 8 in 224-line mode,

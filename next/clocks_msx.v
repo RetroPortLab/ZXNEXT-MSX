@@ -9,15 +9,18 @@
 //     clk_pix  = 27.000 MHz   720x480p pixel clock (CEA exact)
 //     clk_pix5 = 135.00 MHz   480p HDMI serialiser
 //     clk_ph   = clk_pix, +27 deg (2.8 ns): VGA DAC data
-//   mmcm_s: 27 MHz x 35.875 / 45 = 21.525 MHz (27 x 287 / 360), which only
-//     feeds pll_m.  An MSX line (1368 clocks of the VDP's 21.477 MHz) is
-//     then 63.554 us: two 858-clock 480p lines or three 1573-clock 720p
-//     lines to 24 parts in a million (video_msx.v puts the rest, 30 output
-//     clocks a frame at most, in one line of the vertical blanking).  The
-//     MSX runs 0.22 % fast.
-//   pll_m: 21.525 MHz x 40 = 861 MHz VCO
-//     clk_mem = 861 / 10 = 86.1 MHz    the SRAM's sequencer
-//     clk_sys = 861 / 40 = 21.525 MHz  the MSX, the control CPU
+//   mmcm_s: 27 MHz x 28.5 / 35.75 = 21.52448 MHz (27 x 114 / 143), which
+//     only feeds pll_m.  An MSX line (1368 clocks of the VDP's 21.477 MHz)
+//     is then exactly two 858-clock 480p lines or three 1573-clock 720p
+//     lines, so every output line has the same length.  The MSX runs 0.22 %
+//     fast.
+//     (0.7.  Up to 0.6 this was 27 x 287 / 360 = 21.525 MHz, 24 parts in a
+//     million out: video_msx.v made up 30 output clocks a frame with one
+//     short line in the vertical blanking, and a monitor that showed the
+//     menu before the MSX started lost the signal once it ran.)
+//   pll_m: 21.52448 MHz x 40 = 860.98 MHz VCO
+//     clk_mem = VCO / 10 = 86.098 MHz   the SRAM's sequencer
+//     clk_sys = VCO / 40 = 21.52448 MHz the MSX, the control CPU
 //     (whole dividers of one VCO, so the two are in phase.  One MMCM could
 //     only give this ratio with a fractional divider for clk_mem.)
 //   pll:  27 MHz x 55 = 1485 MHz VCO
@@ -74,15 +77,15 @@ BUFG bvfb (.I(vfb), .O(vfb_buf));
 BUFG b1   (.I(v0), .O(clk_pix));
 BUFG b3   (.I(v2), .O(clk_ph));
 
-// ---- the MSX's clock: clk_pix x 287 / 360 (21.525 MHz), then four times
+// ---- the MSX's clock: clk_pix x 114 / 143 (21.52448 MHz), then four times
 // it for the SRAM's sequencer
 wire fbs, fbs_buf, s0, s0b, locked_s;
 MMCME2_BASE #(
 	.BANDWIDTH        ("OPTIMIZED"),
 	.CLKIN1_PERIOD    (37.037),
 	.DIVCLK_DIVIDE    (1),
-	.CLKFBOUT_MULT_F  (35.875),  // VCO 968.625 MHz
-	.CLKOUT0_DIVIDE_F (45.0),    // 21.525 MHz
+	.CLKFBOUT_MULT_F  (28.5),    // VCO 769.5 MHz
+	.CLKOUT0_DIVIDE_F (35.75),   // 21.52448 MHz
 	.STARTUP_WAIT     ("FALSE")
 ) mmcm_s (
 	.CLKIN1   (clk_pix),
@@ -103,11 +106,11 @@ BUFG bs0  (.I(s0), .O(s0b));
 wire mfb, mfb_buf, m0, m1, locked_m;
 PLLE2_BASE #(
 	.BANDWIDTH      ("OPTIMIZED"),
-	.CLKIN1_PERIOD  (46.457),
+	.CLKIN1_PERIOD  (46.459),
 	.DIVCLK_DIVIDE  (1),
-	.CLKFBOUT_MULT  (40),        // VCO 861 MHz
-	.CLKOUT0_DIVIDE (10),        // 86.1 MHz: clk_mem
-	.CLKOUT1_DIVIDE (40),        // 21.525 MHz: clk_sys
+	.CLKFBOUT_MULT  (40),        // VCO 860.98 MHz
+	.CLKOUT0_DIVIDE (10),        // 86.098 MHz: clk_mem
+	.CLKOUT1_DIVIDE (40),        // 21.52448 MHz: clk_sys
 	.STARTUP_WAIT   ("FALSE")
 ) pll_m (
 	.CLKIN1  (s0b),

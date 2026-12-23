@@ -176,7 +176,7 @@ host_soc #(
 `ifdef SIM_FAST
 	.MS_DIV   (214),            // (simulation: the firmware's milliseconds a hundred times shorter)
 `else
-	.MS_DIV   (21524),          // 21.525 MHz: 21525 clocks a ms
+	.MS_DIV   (21524),          // 21.524 MHz: clocks a ms
 `endif
 	.UART_DIV (186),            // 187 clocks a bit: 115107 baud
 	.STACK    (FW_WORDS * 4)
