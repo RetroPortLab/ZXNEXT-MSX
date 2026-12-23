@@ -58,6 +58,7 @@
 #define CC_MDPAD      (1u << 11)
 #define CC_JOYSWAP    (1u << 12)
 #define CC_LOWPASS(m) ((uint32_t)(m) << 13)
+#define CC_VAUS       (1u << 15)           // the mouse is Arkanoid's paddle
 #define CC_JOYOFF     (1u << 16)
 #define CC_BORDER     (1u << 17)
 #define CC_DISK7FF8   (1u << 18)

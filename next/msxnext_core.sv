@@ -20,6 +20,7 @@
 //   [11]    Mega Drive pads (else Atari sticks)
 //   [12]    player 1 on the right-hand port
 //   [14:13] low-pass: 0 off, 1 light, 2 strong
+//   [15]    the mouse is Arkanoid's paddle (in the port [10:9] says)
 //   [16]    the pads held off (the menu is open)
 //   [17]    the border shown
 //   [18]    the disk interface's registers: 0 at 7FB8 (National, Panasonic),
@@ -351,12 +352,20 @@ assign vid_blank = 1'b0;
 // as the PSG reads them: {trigger B, trigger A, right, left, down, up}, 0 = pressed
 wire [1:0] joy_strobe;
 wire [5:0] ms_pins;
+wire [1:0] joy_pin6;
+wire       vaus_on   = cfg[15];                // the mouse is Arkanoid's paddle
 wire       ms_strobe = mouse_port == 2'd2 ? joy_strobe[1] : joy_strobe[0];
+wire       ms_pin6   = mouse_port == 2'd2 ? joy_pin6[1] : joy_pin6[0];
 msx_mouse mouse (.clk(clk_sys), .reset(core_reset), .ps2_mouse(ps2_mouse), .strobe(ms_strobe), .pins(ms_pins));
 wire [5:0] mj0 = ~{joy0[5], joy0[4], joy0[0], joy0[1], joy0[2], joy0[3]};
 wire [5:0] mj1 = ~{joy1[5], joy1[4], joy1[0], joy1[1], joy1[2], joy1[3]};
-wire [5:0] port1 = mouse_port == 2'd1 ? ms_pins : mj0;
-wire [5:0] port2 = mouse_port == 2'd2 ? ms_pins : mj1;
+// (the paddle's button is the mouse's left button, or the pad's trigger A)
+wire       vaus_d, vaus_btn;
+msx_vaus vaus (.clk(clk_sys), .reset(core_reset), .ps2_mouse(ps2_mouse), .pin8(ms_strobe), .pin6(ms_pin6), .data(vaus_d), .button(vaus_btn));
+wire [5:0] vs0 = {4'b1111, ~(vaus_btn | joy0[4]), vaus_d};
+wire [5:0] vs1 = {4'b1111, ~(vaus_btn | joy1[4]), vaus_d};
+wire [5:0] port1 = mouse_port == 2'd1 ? (vaus_on ? vs0 : ms_pins) : mj0;
+wire [5:0] port2 = mouse_port == 2'd2 ? (vaus_on ? vs1 : ms_pins) : mj1;
 
 // the keyboard: the firmware's matrix, the row the PPI asks for (0 = pressed)
 wire [3:0] kb_row;
@@ -409,7 +418,7 @@ msx2p msx
 	.opll_on(cfg[6]), .psg2_on(cfg[7]), .border(1'b1), .disk_style(cfg[18]),
 	.mem_a(mem_a), .mem_d(mem_d), .mem_we(mem_we), .mem_q(mem_q), .mem_act(cpu_act),
 	.vram_a(vram_a), .vram_d(vram_d), .vram_we(vram_we), .vram_q(vram_q),
-	.kb_row(kb_row), .kb_col(kb_col), .joy1(port1), .joy2(port2), .joy_strobe(joy_strobe),
+	.kb_row(kb_row), .kb_col(kb_col), .joy1(port1), .joy2(port2), .joy_strobe(joy_strobe), .joy_pin6(joy_pin6),
 	.tape_in(tape_out), .motor_on(motor_on), .caps(caps), .kana(kana), .key_click(key_click),
 	.disk_in(disk_in), .disk_wp(disk_wp), .disk_new(disk_new), .disk_drive(disk_drive), .disk_busy(disk_busy),
 	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(|blk_ack[1:0]), .sd_res(sd_res),
@@ -571,6 +580,37 @@ end
 always @(posedge clk_sys) vram_q <= din_r;
 assign mem_q = b_hi_q ? b_qm[15:8] : b_qm[7:0];
 
+endmodule
+
+// Arkanoid's paddle (Taito's, for Arkanoid and Arkanoid II), from the mouse.
+// As openMSX's ArkanoidPad: the dial is a number from 55 to 325 (236 the
+// middle the games use); pin 8 going high copies it into a 9-bit shift
+// register, pin 6 going high shifts it up, and pin 1 reads its top bit;
+// pin 2 is the button (0: pressed).  The mouse moves the dial one for two
+// of its counts.
+module msx_vaus
+(
+	input             clk, reset,
+	input      [24:0] ps2_mouse,
+	input             pin8, pin6,
+	output            data,
+	output            button
+);
+reg        t = 0, p8 = 0, p6 = 0;
+reg  [9:0] pos = 10'd472;          // the dial, in halves
+reg  [8:0] sh = 0;
+wire signed [11:0] np = $signed({2'b00, pos}) + $signed({{4{ps2_mouse[4]}}, ps2_mouse[15:8]});
+always @(posedge clk) begin
+	t  <= ps2_mouse[24];
+	p8 <= pin8;
+	p6 <= pin6;
+	if (t != ps2_mouse[24]) pos <= np < 12'sd110 ? 10'd110 : np > 12'sd650 ? 10'd650 : np[9:0];
+	if (pin8 & ~p8) sh <= pos[9:1];
+	else if (pin6 & ~p6) sh <= {sh[7:0], sh[0]};
+	if (reset) pos <= 10'd472;
+end
+assign data   = sh[8];
+assign button = ps2_mouse[0];
 endmodule
 
 // The MSX mouse: on its port, pin 8 turned over asks for the next of four

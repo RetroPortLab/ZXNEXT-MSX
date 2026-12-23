@@ -34,6 +34,8 @@ An MSX2+ with turbo for the ZX Spectrum Next KS3. By Tyke (Retro Port Lab). **0.
 - 0.5, hard disk (rtl/msx_ide.sv): Nextor 2.1.2's Sunrise IDE kernel (downloaded for the test only, not kept in the repository) finds the drive, starts from a 20 MB .vhd's FAT16 partition, runs its AUTOEXEC.BAS, writes and reads a file.
 - 0.5, the menus: the firmware built for a PC (sim/menu) with an SD card image: every page drawn as text and walked through (file lists, a cartridge, hard disk, tape, rewinding, taking out, the Machine page, a blank disk made and read by mtools).
 
+- 0.6, Arkanoid's paddle from the mouse (msx_vaus in next/msxnext_core.sv, openMSX's ArkanoidPad as the model: dial 55-325, 236 the middle, pin 8 loads, pin 6 shifts, pin 1 the bit, pin 2 the button): in a test bench the nine bits read back the dial at the middle, both ends and after moves.  Not tried with the game.
+
 ## Learnt from the real ROMs (0.2)
 - An MSX2+'s logo is in its Kanji driver ROM, which must be in the sub ROM's slot, pages 1 and 2 (3-0 here). Without it the machine restarts for ever.
 - Port F4 (started before) reads inverted on some machines. The main ROM shows which: IN A,(F4) is followed by CPL (DB F4 2F: inverted, C-BIOS) or not (DB F4 00: the HB-F1XDJ). The firmware must look and set f4_inv.
@@ -70,7 +72,7 @@ sdcard/machines/msx/core.nxi: Tyke's photo of his Sony HB-F1, approved 23 Dec. C
 
 ## Next steps
 1. Tyke tries 0.4 / 0.5 on the Next.
-2. The paddle; a tape counter; tokenised and binary tape tests with real files.
+2. A tape counter; tokenised and binary tape tests with real files; the standard MSX paddles (PDL), if wanted.
 3. Save states, last: the V9958, IKAOPLL and T80 all need their insides read and written.
 
 ## To settle with Tyke

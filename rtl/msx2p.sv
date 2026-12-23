@@ -51,6 +51,7 @@ module msx2p
 	input       [7:0] kb_col,         // 0 pressed
 	input       [5:0] joy1, joy2,     // as the port's pins read (0 pressed)
 	output      [1:0] joy_strobe,     // pin 8 of each port
+	output      [1:0] joy_pin6,       // pin 6 of each port, as an output
 	input             tape_in,
 	output            motor_on, caps, kana,
 	output            key_click,
@@ -258,6 +259,7 @@ psg_ay psg1 (.clk(clk), .ce(ce_3m58), .reset(reset), .wr_a(cs_psg & req & ~wr_n 
 psg_ay psg2 (.clk(clk), .ce(ce_3m58), .reset(reset | ~psg2_on), .wr_a(cs_psg2 & req & ~wr_n & A[1:0] == 0), .wr_d(cs_psg2 & req & ~wr_n & A[1:0] == 1),
 	.d(D), .q(psg2_q), .snd(snd_psg2), .ia(8'hFF), .ob());
 assign joy_strobe = psg_ob[5:4];
+assign joy_pin6   = {psg_ob[2], psg_ob[0]};
 assign kana       = ~psg_ob[7];
 
 // clock and its battery memory

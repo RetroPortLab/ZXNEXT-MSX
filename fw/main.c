@@ -38,7 +38,7 @@ static uint8_t speed;            // the CPU: 0 3.58, 1 5.37, 2 7.16, 3 10.74 MHz
 static uint8_t rate;             // 0 as the program sets it, 1 60 Hz, 2 50 Hz
 static uint8_t fm = 1;           // MSX-MUSIC
 static uint8_t psg2;             // a second PSG (ports 10h-13h)
-static uint8_t mouse;            // 0 none, 1 in joystick port 1, 2 in port 2
+static uint8_t mouse;            // 0 none, 1 a mouse in joystick port 1, 2 in port 2, 3 Arkanoid's paddle in port 1, 4 in port 2
 static uint8_t border = 1;       // the border shown round the picture
 static uint8_t pause_menu;       // the MSX stands still while the menu is open
 static uint8_t mdpad = 1;        // Mega Drive pads
@@ -79,7 +79,7 @@ static int atoi_(const char *v) { int n = 0; while (*v >= '0' && *v <= '9') n = 
 static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
 	{ "mapper1", &map_sel[0], 9 }, { "mapper2", &map_sel[1], 9 }, { "slot2_sound", &slot2_extra, 2 },
 	{ "cpu_speed", &speed, 3 }, { "frame_rate", &rate, 2 }, { "msx_music", &fm, 1 }, { "second_psg", &psg2, 1 },
-	{ "mouse", &mouse, 2 }, { "border", &border, 1 }, { "pause_with_menu", &pause_menu, 1 },
+	{ "mouse", &mouse, 4 }, { "border", &border, 1 }, { "pause_with_menu", &pause_menu, 1 },
 	{ "megadrive_pads", &mdpad, 1 }, { "swap_ports", &joyswap, 1 },
 	{ "hdmi_left_right", &pos[0], 100 }, { "hdmi_up_down", &pos[1], 100 }, { "rgb_left_right", &pos[2], 100 }, { "rgb_up_down", &pos[3], 100 },
 	{ "job_b", &job[0], JOBS - 1 }, { "job_c", &job[1], JOBS - 1 }, { "job_z", &job[2], JOBS - 1 }, { "job_y", &job[3], JOBS - 1 },
@@ -196,7 +196,7 @@ static int joyoff_set;           // the pads kept from the MSX, as core_write la
 static void core_write(void)
 {
 	uint32_t c = cfg_shadow & (CC_RUN | CC_COLD);
-	c |= CC_SPEED(speed) | CC_LOWPASS(lowpass) | CC_MOUSE(mouse);
+	c |= CC_SPEED(speed) | CC_LOWPASS(lowpass) | (mouse > 2 ? CC_MOUSE(mouse - 2) | CC_VAUS : CC_MOUSE(mouse));
 	if (rate)        c |= CC_FORCEHZ | (rate == 2 ? CC_HZ50 : 0);
 	if (have_kfont)  c |= CC_KANJI;
 	if (fm)          c |= CC_OPLL;
@@ -968,7 +968,7 @@ static const char *const lp_names[3] = { "off", "light", "strong" };
 static const char *const speed_names[4] = { "3.58 MHz", "5.37 MHz", "7.16 MHz", "10.74 MHz" };
 static const char *const rate_names[3] = { "as the program", "60 Hz", "50 Hz" };
 static const char *const slot2_names[3] = { "nothing", "SCC", "SCC+" };
-static const char *const mouse_names[3] = { "none", "in port 1", "in port 2" };
+static const char *const mouse_names[5] = { "none", "mouse, port 1", "mouse, port 2", "paddle, port 1", "paddle, port 2" };
 static const char *const btn_names[8] = { "B", "C", "Z", "Y", "X", "A", "Start", "Mode" };
 static const char *const job_names[JOBS] = { "none", "Trigger A", "Trigger B", "Pause", "", "Reset" };
 // the Controls page's jobs, in the order shown
@@ -1268,7 +1268,7 @@ static __attribute__((noinline)) void menu_key(int k)
 				if (map_sel[s] == 8) map_sel[s] += d;        // (the SCC+ is not a game's mapper)
 				if (cart[s][0]) mach_dirty = 1;
 				break; }
-			case HI_MOUSE:  mouse = step3(mouse, k); break;
+			case HI_MOUSE:  mouse = (mouse + (k == MK_LEFT ? 4 : 1)) % 5; break;
 			case HI_BORDER: border = !border; break;
 			case HI_PAUSE:  pause_menu = !pause_menu; break;
 			case HI_AUTO:   autoload = !autoload; break;

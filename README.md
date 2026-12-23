@@ -1,10 +1,13 @@
-# NEXTMSX 0.5
+# NEXTMSX 0.6
 
 An MSX2+ for the ZX Spectrum Next (KS3, board Issue 5): a core by Tyke (Retro Port Lab).
 
 **This is an early test build.** It has been checked in simulation only, not yet on a Next.
 
 ## What's new
+
+**0.6**
+- The mouse can be Arkanoid's paddle (for Arkanoid and Arkanoid II).
 
 **0.5**
 - Tapes (.cas). They load faster with a faster processor setting.
@@ -22,7 +25,7 @@ An MSX2+ for the ZX Spectrum Next (KS3, board Issue 5): a core by Tyke (Retro Po
 - 720p, 480p and 576p on HDMI, VGA and 15 kHz RGB; the picture can be moved.
 - Mega Drive pads or Atari sticks, the Next's keyboard, a PS/2 keyboard and mouse.
 
-Not in this build yet: save states and the paddle.
+Not in this build yet: save states.
 
 ## Installing
 
@@ -45,6 +48,8 @@ The free C-BIOS is at cbios.sourceforge.net. It starts cartridges; it has no BAS
 - **Picture** and **Sound**.
 
 **Keyboard.** F1 to F5 are the MSX's; F7 is SELECT, F8 (or End) is STOP, left Alt is GRAPH, right Alt is CODE / KANA, Home, Insert and Delete are themselves. With "Symbol keys: as printed", a symbol key types what is printed on your PC keyboard (UK or US), whichever MSX keyboard the ROMs expect. The Next's own keyboard works too, with Symbol Shift for the symbols.
+
+**Arkanoid's paddle.** On the Machine page set Mouse to "paddle, port 1" (or port 2). A PS/2 mouse then moves the bat, and its left button (or the pad's fire button) fires. Set it back to "none" for joystick games.
 
 **Tapes.** Choose a .cas file, then in BASIC type `RUN"CAS:"` (a BASIC program), `BLOAD"CAS:",R` (machine code) or `CLOAD` then `RUN`, as the game's instructions say. On the Tape line of the menu, right rewinds the tape. Saving to tape isn't supported.
 
