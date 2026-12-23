@@ -2,8 +2,6 @@
 
 An MSX2+ for the ZX Spectrum Next (KS3, board Issue 5): a core by Tyke (Retro Port Lab).
 
-**This is an early test build.** It has been checked in simulation only, not yet on a Next.
-
 ## What's new
 
 **0.8**
