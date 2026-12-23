@@ -287,11 +287,9 @@ IKAOPLL #(.FULLY_SYNCHRONOUS(1), .FAST_RESET(1), .ALTPATCH_CONFIG_MODE(0), .USE_
 assign snd_opll = opll_on ? opl : 16'sd0;
 
 // the SCCs
-wire [7:0] scc1_q, scc2_q;
-scc_wave scc1 (.clk(clk), .clkena(ce_3m58), .reset(reset), .req(c1_scc & act), .ack(), .wrt(c1_scc & mwr), .adr(A[7:0]), .dbo(D), .dbi(scc1_q),
-	.wave(snd_scc1), .sccPlusChip(c1_kind == 4'd8), .sccPlusMode(c1_plus));
-scc_wave scc2 (.clk(clk), .clkena(ce_3m58), .reset(reset), .req(c2_scc & act), .ack(), .wrt(c2_scc & mwr), .adr(A[7:0]), .dbo(D), .dbi(scc2_q),
-	.wave(snd_scc2), .sccPlusChip(c2_kind == 4'd8), .sccPlusMode(c2_plus));
+wire [7:0] scc_q;
+scc_dual scc (.clk(clk), .reset(reset), .chip(c2_scc), .req((c1_scc | c2_scc) & act), .wr(mwr), .adr(A[7:0]), .d(D), .q(scc_q),
+	.plus_chip({c2_kind == 4'd8, c1_kind == 4'd8}), .plus_mode({c2_plus, c1_plus}), .wave1(snd_scc1), .wave2(snd_scc2));
 
 // ---------------------------------------------------------------- the CPU reads
 always @(posedge clk)
@@ -308,14 +306,14 @@ always @(posedge clk)
 		default: din <= 8'hFF;
 	endcase
 	else if (ffff)            din <= ~subr;
-	else if (c1_scc)          din <= scc1_q;
-	else if (c2_scc)          din <= scc2_q;
+	else if (c1_scc | c2_scc) din <= scc_q;
 	else if (fdc_sel)         din <= fdc_q;
 	else                      din <= hit ? mem_q : 8'hFF;
 endmodule
 
-// a PSG on YM2149.sv, written the MSX way: register 7 keeps port A an input
-// and port B an output whatever is written
+// a PSG on jt49 (the YM2149 it was first was 1,200 LUTs, this 350), written
+// the MSX way: register 7 keeps port A an input and port B an output
+// whatever is written
 module psg_ay
 (
 	input            clk, ce, reset, wr_a, wr_d,
@@ -327,10 +325,7 @@ module psg_ay
 );
 reg  [3:0] ra = 0;
 always @(posedge clk) if (reset) ra <= 0; else if (wr_a) ra <= d[3:0];
-wire [7:0] ca, cb, cc;
-wire [7:0] di = wr_d && ra == 4'd7 ? {2'b10, d[5:0]} : d;
-YM2149 ym (.CLK(clk), .CE(ce), .RESET(reset), .BDIR(wr_a | wr_d), .BC(wr_a | ~(wr_a | wr_d)), .DI(di), .DO(q), .CHANNEL_A(ca), .CHANNEL_B(cb), .CHANNEL_C(cc),
-	.SEL(1'b0), .MODE(1'b0), .IOA_in(ia), .IOA_out(), .IOB_in(8'hFF), .IOB_out(ob), .ACTIVE(),
-	.DMA_WE(1'b0), .DMA_REG(4'd0), .DMA_DI(8'd0), .SNA_LOAD(1'b0), .SNA_ADDR(4'd0), .SNA_REGS(128'd0));
-assign snd = {2'b00, ca} + {2'b00, cb} + {2'b00, cc};
+wire [7:0] di = ra == 4'd7 ? {2'b10, d[5:0]} : d;
+jt49 #(.COMP(3'b000), .MUTE_NULL_PERIOD(0)) ay (.rst_n(~reset), .clk(clk), .clk_en(ce), .addr(ra), .cs_n(~wr_d), .wr_n(~wr_d), .din(di), .sel(1'b0),
+	.dout(q), .sound(snd), .A(), .B(), .C(), .sample(), .IOA_in(ia), .IOA_out(), .IOA_oe(), .IOB_in(ob), .IOB_out(ob), .IOB_oe());
 endmodule

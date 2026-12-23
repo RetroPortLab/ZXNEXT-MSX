@@ -473,7 +473,7 @@ module ram_v (
   output logic [7:0] q_b
 );
 
-    (* ramstyle = "M10K" *) logic [7:0] blkram[0:63];
+    logic [7:0] blkram[0:63];
     initial for (int i = 0; i < 64; i++) blkram[i] = 8'hFF;
 
     always @(posedge clk) begin
